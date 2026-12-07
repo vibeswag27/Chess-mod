@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--PAGE-->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--/PAGE-->
+<!--APP-->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Creature Chess">
+<meta name="theme-color" content="#12101a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<!--/APP-->
+<title>Creature Chess</title>
+<!--PAGE-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Grenze+Gotisch:wght@500;700&display=swap" rel="stylesheet">
+<!--/PAGE-->
+<style>
+/* Plan: one left-aligned column. The board is the altar panel and the only loud thing on the page.
+   Bone and violet-slate armies on dark stone; candle gold marks the player's hand, ember marks blood.
+   One world, one theme: this page is dark by choice. */
+:root{--night:#12101a;--stone-a:#2c2839;--stone-b:#1f1c2a;--bone:#e9e3d5;--bone-shade:#bbb3a2;--ash:#9b93b2;--ink:#15121c;--rule:#3b364c;--candle:#e2b55d;--ember:#ff5c4d;--wisp:#8fe5db;
+--display:"Grenze Gotisch",Georgia,"Times New Roman",serif;--body:"Alegreya Sans","Trebuchet MS",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--bone);font:400 1.0625rem/1.45 var(--body);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--candle);outline-offset:2px}
+.wrap{max-width:35rem;margin:0 auto;padding:1rem 1rem 3rem;display:flex;flex-direction:column;gap:.85rem}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<!--APP-->
+<style>
+/* The home-screen app carries its own font files, and leaves room for the notch and the home bar. */
+@font-face{font-family:"Grenze Gotisch";font-weight:500;font-display:swap;src:url(fonts/grenze-gotisch-500.woff2) format("woff2")}
+@font-face{font-family:"Grenze Gotisch";font-weight:700;font-display:swap;src:url(fonts/grenze-gotisch-700.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(fonts/alegreya-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(fonts/alegreya-sans-700.woff2) format("woff2")}
+html{background:#12101a}
+.wrap{padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(3rem,calc(1.5rem + env(safe-area-inset-bottom))) max(1rem,env(safe-area-inset-left))}
+</style>
+<!--/APP-->
+</head>
+<body>
+<main class="wrap">
+
+<style>
+.mast{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.mast h1{font:700 2.15rem/1 var(--display);margin:0;letter-spacing:.01em}
+.mast a{color:var(--ash);font-size:1rem;text-underline-offset:.22em}
+.mast a:hover{color:var(--bone)}
+</style>
+<header class="mast">
+  <h1>Creature Chess</h1>
+  <a href="#bestiary">What each creature does</a>
+</header>
+
+<style>
+.frame{position:relative;padding:7px;border:1px solid var(--rule);background:#0d0b13}
+.frame::before,.frame::after{content:"";position:absolute;left:50%;width:11px;height:11px;margin-left:-5.5px;background:var(--candle);transform:rotate(45deg)}
+.frame::before{top:-6px}
+.frame::after{bottom:-6px}
+.board{position:relative;width:100%;aspect-ratio:1;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.sqs,.marks{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.sq{position:relative;appearance:none;-webkit-appearance:none;border:0;border-radius:0;margin:0;padding:0;background:var(--stone-b);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sq.l{background:var(--stone-a)}
+.sq.last{box-shadow:inset 0 0 0 100px rgba(226,181,93,.11)}
+.sq.chk{box-shadow:inset 0 0 0 3px var(--ember),inset 0 0 22px rgba(255,92,77,.6)}
+.sq.sel{box-shadow:inset 0 0 0 3px var(--candle)}
+.sq:focus-visible{outline-offset:-3px;z-index:1}
+.pcs,.marks,.fx{pointer-events:none}
+.pcs,.fx{position:absolute;inset:0}
+.fx{overflow:hidden}
+.pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;--glow:var(--wisp);transform:translate(calc(var(--x)*100%),calc(var(--y)*100%));transition:transform .24s cubic-bezier(.25,.8,.3,1),opacity .28s}
+.pc.d{--glow:var(--ember)}
+.pc.gone{opacity:0}
+.pc.host::before{content:"";position:absolute;inset:2%;border-radius:50%;background:radial-gradient(circle,var(--glow) 0%,transparent 66%);opacity:.34;animation:breathe 2.8s ease-in-out infinite}
+.pc.awake .fig{filter:drop-shadow(0 0 3px var(--glow))}
+.pc .fig{position:relative}
+.badge{position:absolute;right:3%;top:3%;width:31%;height:31%;padding:5.5%;border-radius:50%;background:rgba(13,11,19,.88);box-shadow:0 0 0 1px var(--glow)}
+.web{position:absolute;inset:0;width:100%;height:100%}
+.web path{fill:none;stroke:#efeaf7;stroke-width:1.6;opacity:.62}
+.pc.wake .fig{animation:wake .85s cubic-bezier(.2,.9,.3,1)}
+.pc.rise{animation:rise .8s ease-out}
+.pc.born .fig{animation:born .5s cubic-bezier(.2,.9,.3,1.3)}
+.mark{position:relative}
+.mark.go::after{content:"";position:absolute;left:37%;top:37%;width:26%;height:26%;border-radius:50%;background:var(--candle);box-shadow:0 0 0 2px rgba(13,11,19,.55)}
+.mark.eat::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px solid var(--ember)}
+.mark.spit::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px dashed var(--ember)}
+.mark.spit::before{content:"";position:absolute;left:44%;top:44%;width:12%;height:12%;border-radius:50%;background:var(--ember)}
+.mark.stay::after{content:"";position:absolute;inset:4%;border-radius:50%;border:3px dotted var(--candle)}
+.mark.hit::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px dashed var(--candle)}
+.boom,.splash,.glob{position:absolute;border-radius:50%}
+.boom,.splash{width:12.5%;height:12.5%;left:calc(var(--x)*12.5%);top:calc(var(--y)*12.5%)}
+.boom{background:radial-gradient(circle,#fff 0%,var(--candle) 28%,var(--ember) 52%,transparent 72%);animation:boom .62s ease-out forwards}
+.splash{background:radial-gradient(circle,var(--wisp) 0%,transparent 68%);animation:boom .45s ease-out forwards}
+.howl{position:absolute;width:12.5%;height:12.5%;left:calc(var(--x)*12.5%);top:calc(var(--y)*12.5%);border-radius:50%;border:3px solid var(--wisp);animation:boom .6s ease-out forwards}
+.howl.d{border-color:var(--ember)}
+.splash.d{background:radial-gradient(circle,var(--ember) 0%,transparent 68%)}
+.glob{width:4%;height:4%;margin:-2% 0 0 -2%;background:var(--wisp);left:calc((var(--x) + .5)*12.5%);top:calc((var(--y) + .5)*12.5%);transition:left .18s linear,top .18s linear}
+.glob.d{background:var(--ember)}
+.promo{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(13,11,19,.78)}
+.promo .row{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center;padding:0 .4rem}
+.pick{width:3.6rem;height:3.6rem;padding:.15rem;background:var(--stone-a);border:1px solid var(--candle);border-radius:3px;cursor:pointer}
+.over{position:absolute;left:0;right:0;top:50%;z-index:4;transform:translateY(-50%);padding:1.1rem 1rem 1.2rem;background:rgba(13,11,19,.93);border-block:1px solid var(--candle);text-align:center}
+.over h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .8rem;text-wrap:balance}
+.over .row{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
+@keyframes breathe{0%,100%{opacity:.2}50%{opacity:.46}}
+@keyframes wake{0%{transform:scale(.55);filter:brightness(3.2) drop-shadow(0 0 10px var(--glow))}55%{transform:scale(1.22);filter:brightness(1.5) drop-shadow(0 0 8px var(--glow))}100%{transform:scale(1);filter:drop-shadow(0 0 3px var(--glow))}}
+@keyframes rise{0%{opacity:0}40%{opacity:.25}100%{opacity:1}}
+@keyframes born{0%{transform:scale(0)}100%{transform:scale(1)}}
+@keyframes boom{0%{transform:scale(.3);opacity:1}100%{transform:scale(2.8);opacity:0}}
+/*__PIECES_CSS__*/
+</style>
+<section aria-label="Chess board">
+  <div class="frame"><div id="board" class="board"></div></div>
+</section>
+
+<style>
+.lectern{min-height:5.4rem;display:flex;flex-direction:column;gap:.2rem;padding-top:.3rem}
+.lectern .turn{font:500 1.5rem/1.15 var(--display);margin:0;text-wrap:balance}
+.lectern .lore{margin:0;color:var(--ash);max-width:62ch}
+.lectern .lore b{color:var(--bone);font-weight:700}
+</style>
+<section class="lectern" aria-live="polite">
+  <p id="turn" class="turn">Choose your creatures</p>
+  <p id="lore" class="lore">Tap a piece on either side to hide a creature in it. Tap it again to change it or take it out.</p>
+</section>
+
+<style>
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.btn{appearance:none;-webkit-appearance:none;min-height:44px;padding:.5rem .95rem;border:1px solid #57506f;border-radius:3px;background:transparent;color:var(--bone);cursor:pointer}
+.btn:hover{border-color:var(--ash)}
+.btn.primary{background:var(--candle);border-color:var(--candle);color:var(--ink);font-weight:700}
+.btn.primary:hover{background:#edc577}
+.btn:disabled{opacity:.42;cursor:default}
+.seg{display:inline-flex;border:1px solid #57506f;border-radius:3px;overflow:hidden}
+.seg button{appearance:none;-webkit-appearance:none;min-height:44px;padding:.5rem .8rem;border:0;background:transparent;color:var(--ash);cursor:pointer}
+.seg button + button{border-left:1px solid #57506f}
+.seg button[aria-pressed="true"]{background:var(--stone-a);color:var(--bone);font-weight:700}
+</style>
+<section class="controls" id="setup-controls" aria-label="Game setup">
+  <button type="button" class="btn primary" id="start">Start game</button>
+  <div class="seg" role="group" aria-label="Computer strength">
+    <button type="button" id="level-easy" data-level="easy" aria-pressed="false">Easy</button>
+    <button type="button" id="level-normal" data-level="normal" aria-pressed="true">Normal</button>
+    <button type="button" id="level-hard" data-level="hard" aria-pressed="false">Hard</button>
+  </div>
+  <button type="button" class="btn" id="mirror">Give the computer the same</button>
+  <button type="button" class="btn" id="clear">Take out all creatures</button>
+</section>
+<section class="controls" id="play-controls" aria-label="Game controls" hidden>
+  <button type="button" class="btn" id="undo">Take back move</button>
+  <button type="button" class="btn" id="newgame">New game</button>
+</section>
+
+<style>
+.bestiary{margin-top:1.4rem}
+.bestiary h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .35rem}
+.bestiary > p{margin:0 0 .9rem;color:var(--ash);max-width:62ch}
+.bestiary ul{list-style:none;margin:0;padding:0}
+.bestiary li{display:grid;grid-template-columns:4.4rem 1fr;gap:.95rem;align-items:start;padding:.85rem 0;border-top:1px solid var(--rule)}
+.bestiary .art{position:relative;width:4.4rem;height:4.4rem;background:var(--stone-b)}
+.bestiary h3{font:700 1.35rem/1.1 var(--display);margin:.1rem 0 .2rem}
+.bestiary li p{margin:0;color:var(--ash)}
+.bestiary li p + p{margin-top:.25rem;color:var(--bone)}
+.bestiary .art .badge{--glow:var(--wisp)}
+</style>
+<section class="bestiary" id="bestiary">
+  <h2>What each creature does</h2>
+  <p>Every creature starts the game asleep inside a normal piece, marked with a glow and a small sign. Until it wakes, that piece moves like any other.</p>
+  <ul>
+    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a pawn. Wakes the first time that pawn captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
+    <li><div class="art" data-art="PA"></div><div><h3>Parasite</h3><p>Lives in a pawn and never changes shape.</p><p>The piece it captures switches sides instead of dying, and the Parasite is used up. Against a Gargoyle still in stone it only cracks the stone.</p></div></li>
+    <li><div class="art" data-art="WR"></div><div><h3>Wraith</h3><p>Sleeps in a bishop. Wakes when that bishop is captured, by rising on the square the bishop started on, if that square is empty.</p><p>Glides along diagonals straight through other pieces.</p></div></li>
+    <li><div class="art" data-art="BA"></div><div><h3>Banshee</h3><p>Sleeps in a bishop. Wakes the first time that bishop captures.</p><p>Moves like a bishop. Wherever it lands, its scream throws every enemy piece touching it one square back, if there is room. Kings hold their ground, and a pawn is never thrown onto an end row.</p></div></li>
+    <li><div class="art" data-art="SP"></div><div><h3>Spitter</h3><p>Sleeps in a rook. Wakes the first time that rook captures.</p><p>Moves like a rook but never captures by moving. It kills in a straight line up to 3 squares away and stays where it is.</p></div></li>
+    <li><div class="art" data-art="GA"></div><div><h3>Gargoyle</h3><p>Sleeps in a rook, under stone. Wakes the first time anything tries to capture it.</p><p>That first capture only cracks the stone, and the attacker stays where it was. After that it moves like a rook and can be captured normally.</p></div></li>
+    <li><div class="art" data-art="WV"></div><div><h3>Weaver</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.</p></div></li>
+    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a knight and never changes shape.</p><p>Whatever captures it dies with it. A king cannot capture it. A Spitter can kill it safely from a distance.</p></div></li>
+    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a new sleeping Crawler on the square she left.</p></div></li>
+    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes at her first capture made while one of her side&rsquo;s dead can rise.</p><p>She raises the strongest piece her side has lost, as a plain piece on the square it started on, if that square is empty. She does it once, then moves like a queen.</p></div></li>
+    <li><div class="art" data-art="LI"></div><div><h3>Lich</h3><p>Sleeps in the king. Wakes the first time that king is checkmated.</p><p>Instead of losing, the king rises on the square it started on and the game goes on. It works once, and only if that square is empty and not under attack.</p></div></li>
+  </ul>
+</section>
+
+</main>
+<script id="engine">
+/*__ENGINE__*/
+</script>
+<script>
+/*__PIECES__*/
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>

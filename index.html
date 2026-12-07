@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Creature Chess">
+<meta name="theme-color" content="#12101a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Creature Chess</title>
+<style>
+/* Plan: one left-aligned column. The board is the altar panel and the only loud thing on the page.
+   Bone and violet-slate armies on dark stone; candle gold marks the player's hand, ember marks blood.
+   One world, one theme: this page is dark by choice. */
+:root{--night:#12101a;--stone-a:#2c2839;--stone-b:#1f1c2a;--bone:#e9e3d5;--bone-shade:#bbb3a2;--ash:#9b93b2;--ink:#15121c;--rule:#3b364c;--candle:#e2b55d;--ember:#ff5c4d;--wisp:#8fe5db;
+--display:"Grenze Gotisch",Georgia,"Times New Roman",serif;--body:"Alegreya Sans","Trebuchet MS",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--bone);font:400 1.0625rem/1.45 var(--body);-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--candle);outline-offset:2px}
+.wrap{max-width:35rem;margin:0 auto;padding:1rem 1rem 3rem;display:flex;flex-direction:column;gap:.85rem}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* The home-screen app carries its own font files, and leaves room for the notch and the home bar. */
+@font-face{font-family:"Grenze Gotisch";font-weight:500;font-display:swap;src:url(fonts/grenze-gotisch-500.woff2) format("woff2")}
+@font-face{font-family:"Grenze Gotisch";font-weight:700;font-display:swap;src:url(fonts/grenze-gotisch-700.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(fonts/alegreya-sans-400.woff2) format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(fonts/alegreya-sans-700.woff2) format("woff2")}
+html{background:#12101a}
+.wrap{padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(3rem,calc(1.5rem + env(safe-area-inset-bottom))) max(1rem,env(safe-area-inset-left))}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<style>
+.mast{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.mast h1{font:700 2.15rem/1 var(--display);margin:0;letter-spacing:.01em}
+.mast a{color:var(--ash);font-size:1rem;text-underline-offset:.22em}
+.mast a:hover{color:var(--bone)}
+</style>
+<header class="mast">
+  <h1>Creature Chess</h1>
+  <a href="#bestiary">What each creature does</a>
+</header>
+
+<style>
+.frame{position:relative;padding:7px;border:1px solid var(--rule);background:#0d0b13}
+.frame::before,.frame::after{content:"";position:absolute;left:50%;width:11px;height:11px;margin-left:-5.5px;background:var(--candle);transform:rotate(45deg)}
+.frame::before{top:-6px}
+.frame::after{bottom:-6px}
+.board{position:relative;width:100%;aspect-ratio:1;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.sqs,.marks{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.sq{position:relative;appearance:none;-webkit-appearance:none;border:0;border-radius:0;margin:0;padding:0;background:var(--stone-b);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sq.l{background:var(--stone-a)}
+.sq.last{box-shadow:inset 0 0 0 100px rgba(226,181,93,.11)}
+.sq.chk{box-shadow:inset 0 0 0 3px var(--ember),inset 0 0 22px rgba(255,92,77,.6)}
+.sq.sel{box-shadow:inset 0 0 0 3px var(--candle)}
+.sq:focus-visible{outline-offset:-3px;z-index:1}
+.pcs,.marks,.fx{pointer-events:none}
+.pcs,.fx{position:absolute;inset:0}
+.fx{overflow:hidden}
+.pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;--glow:var(--wisp);transform:translate(calc(var(--x)*100%),calc(var(--y)*100%));transition:transform .24s cubic-bezier(.25,.8,.3,1),opacity .28s}
+.pc.d{--glow:var(--ember)}
+.pc.gone{opacity:0}
+.pc.host::before{content:"";position:absolute;inset:2%;border-radius:50%;background:radial-gradient(circle,var(--glow) 0%,transparent 66%);opacity:.34;animation:breathe 2.8s ease-in-out infinite}
+.pc.awake .fig{filter:drop-shadow(0 0 3px var(--glow))}
+.pc .fig{position:relative}
+.badge{position:absolute;right:3%;top:3%;width:31%;height:31%;padding:5.5%;border-radius:50%;background:rgba(13,11,19,.88);box-shadow:0 0 0 1px var(--glow)}
+.web{position:absolute;inset:0;width:100%;height:100%}
+.web path{fill:none;stroke:#efeaf7;stroke-width:1.6;opacity:.62}
+.pc.wake .fig{animation:wake .85s cubic-bezier(.2,.9,.3,1)}
+.pc.rise{animation:rise .8s ease-out}
+.pc.born .fig{animation:born .5s cubic-bezier(.2,.9,.3,1.3)}
+.mark{position:relative}
+.mark.go::after{content:"";position:absolute;left:37%;top:37%;width:26%;height:26%;border-radius:50%;background:var(--candle);box-shadow:0 0 0 2px rgba(13,11,19,.55)}
+.mark.eat::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px solid var(--ember)}
+.mark.spit::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px dashed var(--ember)}
+.mark.spit::before{content:"";position:absolute;left:44%;top:44%;width:12%;height:12%;border-radius:50%;background:var(--ember)}
+.mark.stay::after{content:"";position:absolute;inset:4%;border-radius:50%;border:3px dotted var(--candle)}
+.mark.hit::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px dashed var(--candle)}
+.boom,.splash,.glob{position:absolute;border-radius:50%}
+.boom,.splash{width:12.5%;height:12.5%;left:calc(var(--x)*12.5%);top:calc(var(--y)*12.5%)}
+.boom{background:radial-gradient(circle,#fff 0%,var(--candle) 28%,var(--ember) 52%,transparent 72%);animation:boom .62s ease-out forwards}
+.splash{background:radial-gradient(circle,var(--wisp) 0%,transparent 68%);animation:boom .45s ease-out forwards}
+.howl{position:absolute;width:12.5%;height:12.5%;left:calc(var(--x)*12.5%);top:calc(var(--y)*12.5%);border-radius:50%;border:3px solid var(--wisp);animation:boom .6s ease-out forwards}
+.howl.d{border-color:var(--ember)}
+.splash.d{background:radial-gradient(circle,var(--ember) 0%,transparent 68%)}
+.glob{width:4%;height:4%;margin:-2% 0 0 -2%;background:var(--wisp);left:calc((var(--x) + .5)*12.5%);top:calc((var(--y) + .5)*12.5%);transition:left .18s linear,top .18s linear}
+.glob.d{background:var(--ember)}
+.promo{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(13,11,19,.78)}
+.promo .row{display:flex;gap:.4rem;flex-wrap:wrap;justify-content:center;padding:0 .4rem}
+.pick{width:3.6rem;height:3.6rem;padding:.15rem;background:var(--stone-a);border:1px solid var(--candle);border-radius:3px;cursor:pointer}
+.over{position:absolute;left:0;right:0;top:50%;z-index:4;transform:translateY(-50%);padding:1.1rem 1rem 1.2rem;background:rgba(13,11,19,.93);border-block:1px solid var(--candle);text-align:center}
+.over h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .8rem;text-wrap:balance}
+.over .row{display:flex;gap:.6rem;justify-content:center;flex-wrap:wrap}
+@keyframes breathe{0%,100%{opacity:.2}50%{opacity:.46}}
+@keyframes wake{0%{transform:scale(.55);filter:brightness(3.2) drop-shadow(0 0 10px var(--glow))}55%{transform:scale(1.22);filter:brightness(1.5) drop-shadow(0 0 8px var(--glow))}100%{transform:scale(1);filter:drop-shadow(0 0 3px var(--glow))}}
+@keyframes rise{0%{opacity:0}40%{opacity:.25}100%{opacity:1}}
+@keyframes born{0%{transform:scale(0)}100%{transform:scale(1)}}
+@keyframes boom{0%{transform:scale(.3);opacity:1}100%{transform:scale(2.8);opacity:0}}
+.fig{display:block;width:100%;height:100%;overflow:visible}
+.fig .sh{fill:#000;fill-opacity:.36}
+.fig .ol{fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
+.fig .lo,.fig .lm,.fig .ls{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.fig .ln{fill:none;stroke-width:1.6;stroke-linecap:round}
+.fig .th{fill:none;stroke-width:1.2;stroke:var(--ash)}
+.fig .o2,.fig .o2s{stroke-width:2;stroke-linejoin:round}
+.fig .v{fill:#0c0a12}
+.w .m,.w .o2{fill:var(--bone)}
+.w .s,.w .o2s{fill:var(--bone-shade)}
+.w .ol,.w .lo,.w .o2,.w .o2s{stroke:var(--ink)}
+.w .lm{stroke:var(--bone)}
+.w .ls{stroke:var(--bone-shade)}
+.w .k{fill:#2a2538}
+.w .ln{stroke:#2a2538}
+.w .a{fill:var(--wisp)}
+.d .m,.d .o2{fill:#4b4463}
+.d .s,.d .o2s{fill:#37304a}
+.d .ol,.d .lo,.d .o2,.d .o2s{stroke:#a9a0c6}
+.d .lm{stroke:#4b4463}
+.d .ls{stroke:#37304a}
+.d .k{fill:#191622}
+.d .ln{stroke:#191622}
+.d .a{fill:var(--ember)}
+.rune{display:block;width:100%;height:100%}
+.rune path,.rune circle{fill:currentColor}
+.rune .rl{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rune.w{color:var(--wisp)}
+.rune.d{color:var(--ember)}
+.rune .rb{stroke-width:2.1}
+.fig .al{fill:none;stroke-width:2.2;stroke-linecap:round}
+.w .al{stroke:var(--wisp)}
+.d .al{stroke:var(--ember)}
+
+</style>
+<section aria-label="Chess board">
+  <div class="frame"><div id="board" class="board"></div></div>
+</section>
+
+<style>
+.lectern{min-height:5.4rem;display:flex;flex-direction:column;gap:.2rem;padding-top:.3rem}
+.lectern .turn{font:500 1.5rem/1.15 var(--display);margin:0;text-wrap:balance}
+.lectern .lore{margin:0;color:var(--ash);max-width:62ch}
+.lectern .lore b{color:var(--bone);font-weight:700}
+</style>
+<section class="lectern" aria-live="polite">
+  <p id="turn" class="turn">Choose your creatures</p>
+  <p id="lore" class="lore">Tap a piece on either side to hide a creature in it. Tap it again to change it or take it out.</p>
+</section>
+
+<style>
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.btn{appearance:none;-webkit-appearance:none;min-height:44px;padding:.5rem .95rem;border:1px solid #57506f;border-radius:3px;background:transparent;color:var(--bone);cursor:pointer}
+.btn:hover{border-color:var(--ash)}
+.btn.primary{background:var(--candle);border-color:var(--candle);color:var(--ink);font-weight:700}
+.btn.primary:hover{background:#edc577}
+.btn:disabled{opacity:.42;cursor:default}
+.seg{display:inline-flex;border:1px solid #57506f;border-radius:3px;overflow:hidden}
+.seg button{appearance:none;-webkit-appearance:none;min-height:44px;padding:.5rem .8rem;border:0;background:transparent;color:var(--ash);cursor:pointer}
+.seg button + button{border-left:1px solid #57506f}
+.seg button[aria-pressed="true"]{background:var(--stone-a);color:var(--bone);font-weight:700}
+</style>
+<section class="controls" id="setup-controls" aria-label="Game setup">
+  <button type="button" class="btn primary" id="start">Start game</button>
+  <div class="seg" role="group" aria-label="Computer strength">
+    <button type="button" id="level-easy" data-level="easy" aria-pressed="false">Easy</button>
+    <button type="button" id="level-normal" data-level="normal" aria-pressed="true">Normal</button>
+    <button type="button" id="level-hard" data-level="hard" aria-pressed="false">Hard</button>
+  </div>
+  <button type="button" class="btn" id="mirror">Give the computer the same</button>
+  <button type="button" class="btn" id="clear">Take out all creatures</button>
+</section>
+<section class="controls" id="play-controls" aria-label="Game controls" hidden>
+  <button type="button" class="btn" id="undo">Take back move</button>
+  <button type="button" class="btn" id="newgame">New game</button>
+</section>
+
+<style>
+.bestiary{margin-top:1.4rem}
+.bestiary h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .35rem}
+.bestiary > p{margin:0 0 .9rem;color:var(--ash);max-width:62ch}
+.bestiary ul{list-style:none;margin:0;padding:0}
+.bestiary li{display:grid;grid-template-columns:4.4rem 1fr;gap:.95rem;align-items:start;padding:.85rem 0;border-top:1px solid var(--rule)}
+.bestiary .art{position:relative;width:4.4rem;height:4.4rem;background:var(--stone-b)}
+.bestiary h3{font:700 1.35rem/1.1 var(--display);margin:.1rem 0 .2rem}
+.bestiary li p{margin:0;color:var(--ash)}
+.bestiary li p + p{margin-top:.25rem;color:var(--bone)}
+.bestiary .art .badge{--glow:var(--wisp)}
+</style>
+<section class="bestiary" id="bestiary">
+  <h2>What each creature does</h2>
+  <p>Every creature starts the game asleep inside a normal piece, marked with a glow and a small sign. Until it wakes, that piece moves like any other.</p>
+  <ul>
+    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a pawn. Wakes the first time that pawn captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
+    <li><div class="art" data-art="PA"></div><div><h3>Parasite</h3><p>Lives in a pawn and never changes shape.</p><p>The piece it captures switches sides instead of dying, and the Parasite is used up. Against a Gargoyle still in stone it only cracks the stone.</p></div></li>
+    <li><div class="art" data-art="WR"></div><div><h3>Wraith</h3><p>Sleeps in a bishop. Wakes when that bishop is captured, by rising on the square the bishop started on, if that square is empty.</p><p>Glides along diagonals straight through other pieces.</p></div></li>
+    <li><div class="art" data-art="BA"></div><div><h3>Banshee</h3><p>Sleeps in a bishop. Wakes the first time that bishop captures.</p><p>Moves like a bishop. Wherever it lands, its scream throws every enemy piece touching it one square back, if there is room. Kings hold their ground, and a pawn is never thrown onto an end row.</p></div></li>
+    <li><div class="art" data-art="SP"></div><div><h3>Spitter</h3><p>Sleeps in a rook. Wakes the first time that rook captures.</p><p>Moves like a rook but never captures by moving. It kills in a straight line up to 3 squares away and stays where it is.</p></div></li>
+    <li><div class="art" data-art="GA"></div><div><h3>Gargoyle</h3><p>Sleeps in a rook, under stone. Wakes the first time anything tries to capture it.</p><p>That first capture only cracks the stone, and the attacker stays where it was. After that it moves like a rook and can be captured normally.</p></div></li>
+    <li><div class="art" data-art="WV"></div><div><h3>Weaver</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.</p></div></li>
+    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a knight and never changes shape.</p><p>Whatever captures it dies with it. A king cannot capture it. A Spitter can kill it safely from a distance.</p></div></li>
+    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a new sleeping Crawler on the square she left.</p></div></li>
+    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes at her first capture made while one of her side&rsquo;s dead can rise.</p><p>She raises the strongest piece her side has lost, as a plain piece on the square it started on, if that square is empty. She does it once, then moves like a queen.</p></div></li>
+    <li><div class="art" data-art="LI"></div><div><h3>Lich</h3><p>Sleeps in the king. Wakes the first time that king is checkmated.</p><p>Instead of losing, the king rises on the square it started on and the game goes on. It works once, and only if that square is empty and not under attack.</p></div></li>
+  </ul>
+</section>
+
+</main>
+<script id="engine">
+/* Creature Chess: rules and computer opponent.
+   Squares run 0 (a1) to 63 (h8). Color 0 is the pale army and moves up the board.
+   Piece types: P N B R Q K, plus awake creatures CR (Crawler), WR (Wraith),
+   SP (Spitter), WV (Weaver), BM (Broodmother), GA (Gargoyle), BA (Banshee), NE (Necromancer).
+   A sleeping creature is a normal piece with h set to the creature it holds.
+   A king holding a Lich has h 'LI'; once the Lich has risen the king's h is 'LX'.
+   home is the square a piece started the game on (-1 if it was made during the game);
+   gy lists the starting squares of pieces that have died. */
+(function (root) {
+  'use strict';
+
+  var W = 0, B = 1;
+  var NORMAL = 0, DOUBLE = 1, EP = 2, CASTLE_K = 3, CASTLE_Q = 4, PROMO = 5, SHOOT = 6, SPRINT = 7, HIT = 8, LICH = 9;
+  var HOST_OF = { CR: 'P', PA: 'P', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BU: 'N', BM: 'Q', NE: 'Q', LI: 'K' };
+  var BACK = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
+  var RANKV = { Q: 5, R: 4, B: 3, N: 2, P: 1, K: 0 };
+  // what stood on a starting square at the beginning of the game
+  function startType(home) { return (home < 8 || home >= 56) ? BACK[home & 7] : 'P'; }
+  var PROMOS4 = ['Q', 'R', 'B', 'N'], PROMOS5 = ['Q', 'R', 'B', 'N', 'CR'];
+
+  // ---------- geometry ----------
+  var KN = [], KG = [], RAYS = [];
+  var DIRS = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]; // 0-3 straight, 4-7 diagonal
+  var KSTEP = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+  (function () {
+    for (var sq = 0; sq < 64; sq++) {
+      var f = sq & 7, r = sq >> 3, i, nf, nr, kn = [], kg = [], rays = [];
+      for (i = 0; i < 8; i++) {
+        nf = f + KSTEP[i][0]; nr = r + KSTEP[i][1];
+        if (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) kn.push(nr * 8 + nf);
+        nf = f + DIRS[i][0]; nr = r + DIRS[i][1];
+        if (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) kg.push(nr * 8 + nf);
+        var ray = [];
+        while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) { ray.push(nr * 8 + nf); nf += DIRS[i][0]; nr += DIRS[i][1]; }
+        rays.push(ray);
+      }
+      KN.push(kn); KG.push(kg); RAYS.push(rays);
+    }
+  })();
+  // castling rights: 1 pale king side, 2 pale queen side, 4 dark king side, 8 dark queen side
+  var CRM = []; for (var ci = 0; ci < 64; ci++) CRM.push(15);
+  CRM[4] = 12; CRM[7] = 14; CRM[0] = 13; CRM[60] = 3; CRM[63] = 11; CRM[56] = 7;
+
+  function mk(id, c, t, h, home) { return { id: id, c: c, t: t, h: h || null, home: home === undefined ? -1 : home }; }
+  function mv(f, t, k, cap, m, p, cap2) { return { f: f, t: t, k: k, m: m === undefined ? -1 : m, p: p || null, cap: cap || null, cap2: cap2 || null, ns: null, o: 0 }; }
+  function isBurster(p) { return p.t === 'N' && p.h === 'BU'; }
+  function isStone(p) { return p.t === 'R' && p.h === 'GA'; } // a Gargoyle that has not been cracked yet
+
+  // ---------- setup ----------
+  function start(hosts) {
+    var b = [], id = 1, i;
+    for (i = 0; i < 64; i++) b.push(null);
+    for (i = 0; i < 8; i++) {
+      b[i] = mk(id++, W, BACK[i], null, i); b[8 + i] = mk(id++, W, 'P', null, 8 + i);
+      b[48 + i] = mk(id++, B, 'P', null, 48 + i); b[56 + i] = mk(id++, B, BACK[i], null, 56 + i);
+    }
+    if (hosts) {
+      for (var key in hosts) {
+        var sq = +key, h = hosts[key], p = b[sq];
+        if (!p || !h || HOST_OF[h] !== p.t) continue;
+        b[sq] = mk(p.id, p.c, p.t, h, sq);
+      }
+    }
+    return { b: b, turn: W, cr: 15, ep: -1, half: 0, full: 1, k: [4, 60], nwv: 0, ncr: 0, pc: true, gy: [], nid: id };
+  }
+
+  // Standard pieces only; used by the tests.
+  function fromFEN(fen) {
+    var parts = fen.trim().split(/\s+/), rows = parts[0].split('/'), b = [], id = 1, i, k = [-1, -1];
+    for (i = 0; i < 64; i++) b.push(null);
+    for (var r = 0; r < 8; r++) {
+      var f = 0, row = rows[7 - r];
+      for (i = 0; i < row.length; i++) {
+        var ch = row[i];
+        if (ch >= '1' && ch <= '8') { f += +ch; continue; }
+        var c = ch === ch.toUpperCase() ? W : B, t = ch.toUpperCase();
+        b[r * 8 + f] = mk(id++, c, t);
+        if (t === 'K') k[c] = r * 8 + f;
+        f++;
+      }
+    }
+    var cr = 0, cs = parts[2] || '-';
+    if (cs.indexOf('K') >= 0) cr |= 1; if (cs.indexOf('Q') >= 0) cr |= 2;
+    if (cs.indexOf('k') >= 0) cr |= 4; if (cs.indexOf('q') >= 0) cr |= 8;
+    var ep = -1;
+    if (parts[3] && parts[3] !== '-') ep = (parts[3].charCodeAt(0) - 97) + (+parts[3][1] - 1) * 8;
+    return { b: b, turn: parts[1] === 'b' ? B : W, cr: cr, ep: ep, half: +(parts[4] || 0), full: +(parts[5] || 1), k: k, nwv: 0, ncr: 0, pc: false, gy: [], nid: id };
+  }
+
+  // Rebuilds the bookkeeping (king squares, creature counts) from the board itself.
+  // Used when a position comes from outside, such as a game saved by an earlier version.
+  function fix(s) {
+    var b = s.b, nwv = 0, ncr = 0, top = 0;
+    s.k = [s.k ? s.k[0] : -1, s.k ? s.k[1] : -1];
+    for (var q = 0; q < 64; q++) {
+      var p = b[q];
+      if (!p) continue;
+      if (p.t === 'K') s.k[p.c] = q;
+      else if (p.t === 'WV') nwv++;
+      else if (p.t === 'CR') ncr++;
+      if (p.id > top) top = p.id;
+    }
+    s.nwv = nwv; s.ncr = ncr;
+    if (s.pc === undefined) s.pc = true; // pawns may promote to Crawlers
+    if (!s.gy) s.gy = [];
+    if (!(s.nid > top)) s.nid = top + 1;
+    return s;
+  }
+
+  // ---------- webs and attacks ----------
+  // A piece touching an awake enemy Weaver cannot move or capture. Kings and Weavers are immune.
+  function frozen(s, sq) {
+    if (!s.nwv) return false;
+    var b = s.b, p = b[sq];
+    if (!p || p.t === 'K' || p.t === 'WV') return false;
+    var nb = KG[sq];
+    for (var i = 0; i < nb.length; i++) { var q = b[nb[i]]; if (q && q.t === 'WV' && q.c !== p.c) return true; }
+    return false;
+  }
+
+  // Can any piece of color `by` capture on `sq` right now?
+  function attacked(s, sq, by) {
+    var b = s.b, web = s.nwv > 0, i, q, p, list;
+    list = KN[sq];
+    for (i = 0; i < list.length; i++) {
+      q = list[i]; p = b[q];
+      if (p && p.c === by && (p.t === 'N' || p.t === 'WV' || p.t === 'CR') && !(web && frozen(s, q))) return true;
+    }
+    if (s.ncr) {
+      // A Crawler also strikes two jumps away, through any square it could land on first:
+      // an empty one, or one holding an enemy it can eat on the way (but not a Burster).
+      for (i = 0; i < list.length; i++) {
+        var x = list[i], px = b[x];
+        if (px && (px.c === by || isBurster(px))) continue;
+        var l2 = KN[x];
+        for (var j = 0; j < l2.length; j++) {
+          q = l2[j];
+          if (q === sq) continue;
+          p = b[q];
+          if (p && p.c === by && p.t === 'CR' && !(web && frozen(s, q))) return true;
+        }
+      }
+    }
+    list = KG[sq];
+    for (i = 0; i < list.length; i++) { p = b[list[i]]; if (p && p.c === by && p.t === 'K') return true; }
+    var f = sq & 7, pr = (sq >> 3) + (by === W ? -1 : 1);
+    if (pr >= 0 && pr < 8) {
+      if (f > 0) { q = pr * 8 + f - 1; p = b[q]; if (p && p.c === by && p.t === 'P' && !(web && frozen(s, q))) return true; }
+      if (f < 7) { q = pr * 8 + f + 1; p = b[q]; if (p && p.c === by && p.t === 'P' && !(web && frozen(s, q))) return true; }
+    }
+    var rays = RAYS[sq];
+    for (var d = 0; d < 8; d++) {
+      var ray = rays[d], blocked = false;
+      for (i = 0; i < ray.length; i++) {
+        q = ray[i]; p = b[q];
+        if (!p) continue;
+        if (p.c === by) {
+          var t = p.t, hit = false;
+          if (d < 4) { if (!blocked && (t === 'R' || t === 'Q' || t === 'BM' || t === 'NE' || t === 'GA' || (t === 'SP' && i < 3))) hit = true; }
+          else if (t === 'WR') hit = true;
+          else if (!blocked && (t === 'B' || t === 'Q' || t === 'BM' || t === 'NE' || t === 'BA')) hit = true;
+          if (hit && !(web && frozen(s, q))) return true;
+        }
+        blocked = true;
+        if (d < 4) break; // only a Wraith sees past a blocker, and only on diagonals
+      }
+    }
+    return false;
+  }
+  function inCheck(s, c) { return attacked(s, s.k[c], 1 - c); }
+
+  // ---------- move generation (before the king-safety filter) ----------
+  // A capture aimed at an uncracked Gargoyle becomes a HIT: the stone cracks and the attacker stays put.
+  function genMoves(s, capsOnly) {
+    var b = s.b, us = s.turn, them = 1 - us, out = [], web = s.nwv > 0;
+    var f, p, i, j, t, q, d, ray, list;
+    for (f = 0; f < 64; f++) {
+      p = b[f];
+      if (!p || p.c !== us) continue;
+      if (web && frozen(s, f)) continue;
+      switch (p.t) {
+        case 'P': {
+          var up = us === W ? 8 : -8, file = f & 7, one = f + up;
+          if (one < 0 || one > 63) break;
+          var promoRank = (one >> 3) === (us === W ? 7 : 0), promos = s.pc ? PROMOS5 : PROMOS4;
+          if (b[one] === null) {
+            if (promoRank) { for (i = 0; i < promos.length; i++) out.push(mv(f, one, PROMO, null, -1, promos[i])); }
+            else if (!capsOnly) {
+              out.push(mv(f, one, NORMAL));
+              if ((f >> 3) === (us === W ? 1 : 6) && b[one + up] === null) out.push(mv(f, one + up, DOUBLE));
+            }
+          }
+          for (j = -1; j <= 1; j += 2) {
+            if (file + j < 0 || file + j > 7) continue;
+            t = one + j; q = b[t];
+            if (q) {
+              if (q.c !== them) continue;
+              if (isStone(q)) { if (!capsOnly) out.push(mv(f, t, HIT)); }
+              // A sleeping Crawler hatches and a Parasite moves in, so neither promotes by capturing.
+              else if (promoRank && !p.h && !isBurster(q)) { for (i = 0; i < promos.length; i++) out.push(mv(f, t, PROMO, q, -1, promos[i])); }
+              else out.push(mv(f, t, NORMAL, q));
+            } else if (t === s.ep) {
+              out.push(mv(f, t, EP, b[t - up]));
+            }
+          }
+          break;
+        }
+        case 'N': case 'WV':
+          list = KN[f];
+          for (i = 0; i < list.length; i++) {
+            t = list[i]; q = b[t];
+            if (!q) { if (!capsOnly) out.push(mv(f, t, NORMAL)); }
+            else if (q.c === them) { if (!isStone(q)) out.push(mv(f, t, NORMAL, q)); else if (!capsOnly) out.push(mv(f, t, HIT)); }
+          }
+          break;
+        case 'CR':
+          // A knight jump, then an optional second one. Either jump may eat.
+          list = KN[f];
+          for (i = 0; i < list.length; i++) {
+            t = list[i]; q = b[t];
+            if (q) {
+              if (q.c !== them) continue;
+              if (isStone(q)) { if (!capsOnly) out.push(mv(f, t, HIT)); continue; } // striking stone ends its turn
+              out.push(mv(f, t, NORMAL, q));
+              if (isBurster(q)) continue; // the Crawler dies with it
+            } else if (!capsOnly) out.push(mv(f, t, NORMAL));
+            var l2 = KN[t];
+            for (j = 0; j < l2.length; j++) {
+              var y = l2[j], q2 = b[y];
+              if (y === f) { if (q) out.push(mv(f, y, SPRINT, q, t)); } // jumping straight back is only a move if it ate
+              else if (!q2) { if (q || !capsOnly) out.push(mv(f, y, SPRINT, q, t)); }
+              else if (q2.c === them) {
+                if (!isStone(q2)) out.push(mv(f, y, SPRINT, q, t, null, q2));
+                else if (q || !capsOnly) out.push(mv(f, y, SPRINT, q, t)); // cracks the stone from where it stands
+              }
+            }
+          }
+          break;
+        case 'B': case 'R': case 'Q': case 'BM': case 'GA': case 'BA': case 'NE': {
+          var d0 = (p.t === 'B' || p.t === 'BA') ? 4 : 0, d1 = (p.t === 'R' || p.t === 'GA') ? 4 : 8;
+          for (d = d0; d < d1; d++) {
+            ray = RAYS[f][d];
+            for (i = 0; i < ray.length; i++) {
+              t = ray[i]; q = b[t];
+              if (!q) { if (!capsOnly) out.push(mv(f, t, NORMAL)); continue; }
+              if (q.c === them) { if (!isStone(q)) out.push(mv(f, t, NORMAL, q)); else if (!capsOnly) out.push(mv(f, t, HIT)); }
+              break;
+            }
+          }
+          break;
+        }
+        case 'WR':
+          for (d = 4; d < 8; d++) {
+            ray = RAYS[f][d];
+            for (i = 0; i < ray.length; i++) {
+              t = ray[i]; q = b[t];
+              if (!q) { if (!capsOnly) out.push(mv(f, t, NORMAL)); }
+              else if (q.c === them) { if (!isStone(q)) out.push(mv(f, t, NORMAL, q)); else if (!capsOnly) out.push(mv(f, t, HIT)); }
+            }
+          }
+          break;
+        case 'SP':
+          for (d = 0; d < 4; d++) {
+            ray = RAYS[f][d];
+            for (i = 0; i < ray.length; i++) {
+              t = ray[i]; q = b[t];
+              if (!q) { if (!capsOnly) out.push(mv(f, t, NORMAL)); continue; }
+              if (q.c === them && i < 3) { if (!isStone(q)) out.push(mv(f, t, SHOOT, q)); else if (!capsOnly) out.push(mv(f, t, SHOOT)); }
+              break;
+            }
+          }
+          break;
+        case 'K':
+          list = KG[f];
+          for (i = 0; i < list.length; i++) {
+            t = list[i]; q = b[t];
+            if (!q) { if (!capsOnly) out.push(mv(f, t, NORMAL)); }
+            else if (q.c === them && !isBurster(q)) { if (!isStone(q)) out.push(mv(f, t, NORMAL, q)); else if (!capsOnly) out.push(mv(f, t, HIT)); }
+          }
+          if (!capsOnly && s.cr) {
+            var home = us === W ? 4 : 60, rk;
+            if (f === home) {
+              if ((s.cr & (us === W ? 1 : 4)) && b[home + 1] === null && b[home + 2] === null) {
+                rk = b[home + 3];
+                if (rk && rk.t === 'R' && rk.c === us && !(web && frozen(s, home + 3)) &&
+                    !attacked(s, home, them) && !attacked(s, home + 1, them)) out.push(mv(f, home + 2, CASTLE_K));
+              }
+              if ((s.cr & (us === W ? 2 : 8)) && b[home - 1] === null && b[home - 2] === null && b[home - 3] === null) {
+                rk = b[home - 4];
+                if (rk && rk.t === 'R' && rk.c === us && !(web && frozen(s, home - 4)) &&
+                    !attacked(s, home, them) && !attacked(s, home - 1, them)) out.push(mv(f, home - 2, CASTLE_Q));
+              }
+            }
+          }
+          break;
+      }
+    }
+    return out;
+  }
+
+  // ---------- making a move ----------
+  // Returns a new state. `log`, if given, collects what happened for the screen.
+  function make(s, m, log) {
+    var b = s.b.slice(), pc = b[m.f], us = pc.c, k = m.k;
+    var cr = s.cr, ep = -1, half = s.half + 1, nid = s.nid, nwv = s.nwv, ncr = s.ncr;
+    var kw = s.k[0], kb = s.k[1], dead = [], gy = s.gy, raiser = -1;
+    function crack(q) { var g = b[q]; b[q] = mk(g.id, g.c, 'GA', null, g.home); half = 0; if (log) log.push({ e: 'crack', sq: q, c: g.c }); }
+
+    if (k === HIT) {
+      crack(m.t);
+    } else if (k === LICH) {
+      // Checkmated with its life unspent: the king crumbles and rises on its starting square.
+      b[m.f] = null; b[m.t] = mk(pc.id, us, 'K', 'LX', pc.home); half = 0;
+      if (us === W) kw = m.t; else kb = m.t;
+      if (log) log.push({ e: 'lich', sq: m.t, c: us });
+    } else if (k === SHOOT) {
+      if (isStone(b[m.t])) crack(m.t); else { dead.push(b[m.t]); b[m.t] = null; half = 0; }
+      if (log) log.push({ e: 'spit', f: m.f, sq: m.t });
+    } else if (k === CASTLE_K || k === CASTLE_Q) {
+      b[m.f] = null; b[m.t] = pc;
+      if (k === CASTLE_K) { b[m.f + 1] = b[m.f + 3]; b[m.f + 3] = null; }
+      else { b[m.f - 1] = b[m.f - 4]; b[m.f - 4] = null; }
+      if (us === W) kw = m.t; else kb = m.t;
+    } else {
+      var d1 = k === SPRINT ? m.m : m.t, mover = pc, vs = d1, victim;
+      b[m.f] = null;
+      if (k === EP) { vs = us === W ? m.t - 8 : m.t + 8; }
+      victim = b[vs];
+      if (k === EP) b[vs] = null;
+      if (victim) {
+        half = 0;
+        if (mover.h === 'PA' && mover.t === 'P') {
+          // The Parasite moves in: its prey switches sides where it stands, and the Parasite is gone.
+          var nt = victim.t === 'P' && (vs >> 3) === (us === W ? 7 : 0) ? 'Q' : victim.t;
+          b[vs] = mk(victim.id, us, nt, nt === victim.t ? victim.h : null, victim.home);
+          mover = null;
+          if (log) log.push({ e: 'turn', sq: vs, c: us });
+        } else if (isBurster(victim)) {
+          dead.push(victim); b[d1] = null; dead.push(mover); mover = null;
+          if (log) log.push({ e: 'burst', sq: d1 });
+        } else {
+          dead.push(victim);
+          var h = mover.h;
+          if (h === 'CR' && mover.t === 'P') { mover = mk(mover.id, us, 'CR', null, mover.home); ncr++; }
+          else if (h === 'SP' && mover.t === 'R') mover = mk(mover.id, us, 'SP', null, mover.home);
+          else if (h === 'WV' && mover.t === 'N') { mover = mk(mover.id, us, 'WV', null, mover.home); nwv++; }
+          else if (h === 'BM' && mover.t === 'Q') mover = mk(mover.id, us, 'BM', null, mover.home);
+          else if (h === 'BA' && mover.t === 'B') mover = mk(mover.id, us, 'BA', null, mover.home);
+          else if (h === 'NE' && mover.t === 'Q') raiser = d1; // she wakes only if somebody can rise
+          if (log) { log.push({ e: 'eat', sq: d1 }); if (mover !== pc) log.push({ e: 'wake', sq: d1, t: mover.t, c: us }); }
+          b[d1] = mover;
+          if (mover.t === 'BM' && (m.f >> 3) !== (us === W ? 7 : 0)) {
+            b[m.f] = mk(nid++, us, 'P', 'CR');
+            if (log) log.push({ e: 'egg', sq: m.f, c: us });
+          }
+        }
+      } else {
+        b[d1] = mover;
+      }
+      if (mover) {
+        if (pc.t === 'P') {
+          half = 0;
+          if (k === DOUBLE) ep = (m.f + m.t) >> 1;
+          else if (k === PROMO) { mover = mk(pc.id, us, m.p, null, pc.home); b[d1] = mover; if (m.p === 'CR') ncr++; }
+        }
+        if (k === SPRINT) {
+          var v2 = b[m.t];
+          if (v2 && isStone(v2)) crack(m.t); // the Crawler stays on the square of its first jump
+          else {
+            b[m.m] = null;
+            if (v2) {
+              half = 0; dead.push(v2);
+              if (isBurster(v2)) { b[m.t] = null; dead.push(mover); mover = null; if (log) log.push({ e: 'burst', sq: m.t }); }
+              else { b[m.t] = mover; if (log) log.push({ e: 'eat', sq: m.t }); }
+            } else b[m.t] = mover;
+          }
+        }
+        if (mover && mover.t === 'K') { if (us === W) kw = m.t; else kb = m.t; }
+        // A Banshee screams wherever it lands: enemy pieces touching it are thrown one square back
+        // if there is room. Kings hold their ground, and a pawn is never thrown onto an end row.
+        if (mover && mover.t === 'BA') {
+          var nb = KG[d1], thrown = 0;
+          for (var bi = 0; bi < nb.length; bi++) {
+            var from = nb[bi], tp = b[from];
+            if (!tp || tp.c === us || tp.t === 'K') continue;
+            var nf = 2 * (from & 7) - (d1 & 7), nr = 2 * (from >> 3) - (d1 >> 3);
+            if (nf < 0 || nf > 7 || nr < 0 || nr > 7 || b[nr * 8 + nf] !== null) continue;
+            if (tp.t === 'P' && (nr === 0 || nr === 7)) continue;
+            b[nr * 8 + nf] = tp; b[from] = null; cr &= CRM[from]; thrown++;
+          }
+          if (log) log.push({ e: 'scream', sq: d1, c: us, n: thrown });
+        }
+      }
+      if (k === SPRINT) cr &= CRM[m.m];
+    }
+
+    // Deaths settle once the move is over: a sleeping Wraith rises on its home square if it is empty.
+    // Everything else that started the game on the board joins the dead, remembered by its starting square.
+    for (var n = 0; n < dead.length; n++) {
+      var gone = dead[n];
+      if (gone.t === 'WV') nwv--;
+      else if (gone.t === 'CR') ncr--;
+      if (gone.t === 'B' && gone.h === 'WR' && b[gone.home] === null) {
+        b[gone.home] = mk(gone.id, gone.c, 'WR', null, gone.home);
+        if (log) log.push({ e: 'rise', sq: gone.home, c: gone.c });
+      } else if (gone.home >= 0 && gy.indexOf(gone.home) < 0) {
+        if (gy === s.gy) gy = gy.slice();
+        gy.push(gone.home);
+      }
+    }
+    // A Necromancer that has just captured raises the strongest of her side's dead whose starting square is free.
+    if (raiser >= 0) {
+      var best = -1, bi2;
+      for (bi2 = 0; bi2 < gy.length; bi2++) {
+        var hm = gy[bi2];
+        if ((hm < 32) !== (us === W) || b[hm] !== null) continue;
+        if (best < 0 || RANKV[startType(hm)] > RANKV[startType(gy[best])]) best = bi2;
+      }
+      if (best >= 0) {
+        var hs = gy[best], q0 = b[raiser];
+        if (gy === s.gy) gy = gy.slice();
+        gy.splice(best, 1);
+        b[hs] = mk(nid++, us, startType(hs), null, hs);
+        b[raiser] = mk(q0.id, us, 'NE', null, q0.home);
+        if (log) { log.push({ e: 'wake', sq: raiser, t: 'NE', c: us }); log.push({ e: 'raise', sq: hs, c: us }); }
+      }
+    }
+    if (k !== HIT) cr &= CRM[m.f]; // a piece that only struck stone has not moved
+    cr &= CRM[m.t];
+    return { b: b, turn: 1 - us, cr: cr, ep: ep, half: half, full: s.full + us, k: [kw, kb], nwv: nwv, ncr: ncr, pc: s.pc, gy: gy, nid: nid };
+  }
+
+  function legalMoves(s, capsOnly) {
+    var ps = genMoves(s, capsOnly), out = [], us = s.turn, them = 1 - us;
+    for (var i = 0; i < ps.length; i++) {
+      var m = ps[i], ns = make(s, m);
+      if (!attacked(ns, ns.k[us], them)) { m.ns = ns; out.push(m); }
+    }
+    if (!out.length && !capsOnly) {
+      // Checkmate. A sleeping Lich escapes to its starting square, if that square is empty and safe.
+      var ks = s.k[us], king = s.b[ks], home = us === W ? 4 : 60;
+      if (king.h === 'LI' && ks !== home && s.b[home] === null && attacked(s, ks, them)) {
+        var lm = mv(ks, home, LICH), ls = make(s, lm);
+        if (!attacked(ls, home, them)) { lm.ns = ls; out.push(lm); }
+      }
+    }
+    return out;
+  }
+
+  function perft(s, d) {
+    var ms = legalMoves(s, false);
+    if (d <= 1) return ms.length;
+    var n = 0;
+    for (var i = 0; i < ms.length; i++) n += perft(ms[i].ns, d - 1);
+    return n;
+  }
+
+  function key(s) {
+    var o = '', b = s.b;
+    for (var q = 0; q < 64; q++) { var p = b[q]; o += p ? (p.c ? p.t.toLowerCase() : p.t) + (p.h || '') + ',' : ','; }
+    return o + s.turn + '/' + s.cr + '/' + s.ep + '/' + s.gy.slice().sort().join('.');
+  }
+
+  // Only kings left, or a king and one plain knight or bishop against a king.
+  function bare(s) {
+    var extra = 0, b = s.b;
+    for (var q = 0; q < 64; q++) {
+      var p = b[q];
+      if (!p || p.t === 'K') continue;
+      if ((p.t === 'N' || p.t === 'B') && !p.h) extra++; else return false;
+    }
+    return extra <= 1;
+  }
+
+  // ---------- computer opponent ----------
+  var VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0, CR: 950, WR: 480, SP: 560, WV: 500, BM: 1040, GA: 500, BA: 470, NE: 900 };
+  var HV = { CR: 220, PA: 150, WR: 160, BA: 110, SP: 40, GA: 180, WV: 80, BU: 110, BM: 120, NE: 140 };
+  var PST = {}, KEND;
+  (function () {
+    function tbl(fn) { var a = []; for (var q = 0; q < 64; q++) a.push(Math.round(fn(q & 7, q >> 3))); return a; }
+    function cen(f, r) { return Math.min(f, 7 - f) + Math.min(r, 7 - r); }
+    PST.P = tbl(function (f, r) { var adv = r - 1; return adv * 6 + ((f === 3 || f === 4) ? Math.min(adv, 3) * 6 : 0) + (r === 6 ? 25 : 0); });
+    PST.N = tbl(function (f, r) { return (cen(f, r) - 3) * 9; });
+    PST.B = tbl(function (f, r) { return (cen(f, r) - 3) * 4; });
+    PST.R = tbl(function (f, r) { return (r === 6 ? 12 : 0) + ((f === 3 || f === 4) ? 4 : 0); });
+    PST.Q = tbl(function (f, r) { return (cen(f, r) - 3) * 2; });
+    PST.K = tbl(function (f, r) { return (r === 0 ? 14 : -18 * r) + ((f <= 2 || f >= 6) ? 12 : ((f === 3 || f === 4) ? -8 : 0)); });
+    PST.CR = tbl(function (f, r) { return (cen(f, r) - 3) * 8 + r * 3; });
+    PST.WV = tbl(function (f, r) { return (cen(f, r) - 3) * 8 + r * 4; });
+    PST.SP = tbl(function (f, r) { return (cen(f, r) - 3) * 3 + r * 2; });
+    PST.WR = PST.B; PST.BM = PST.Q; PST.GA = PST.R; PST.BA = PST.B; PST.NE = PST.Q;
+    KEND = tbl(function (f, r) { return cen(f, r) * 8; });
+  })();
+  function worth(p) { return VAL[p.t] + (p.h ? HV[p.h] : 0); }
+
+  // Score from the point of view of the side to move.
+  function evaluate(s) {
+    var b = s.b, web = s.nwv > 0, sc = 0, mw = 0, mb = 0, q, p, v;
+    for (q = 0; q < 64; q++) {
+      p = b[q];
+      if (!p) continue;
+      if (p.t === 'K') { if (p.h === 'LI') sc += p.c === W ? 260 : -260; continue; } // a spare life
+      v = VAL[p.t] + (p.h ? HV[p.h] : 0);
+      if (p.c === W) mw += v; else mb += v;
+      v += PST[p.t][p.c === W ? q : q ^ 56];
+      if (p.h === 'WR' && p.home !== q && b[p.home] !== null) v -= 80;
+      if (web && frozen(s, q)) v -= (VAL[p.t] >> 2) + 10;
+      sc += p.c === W ? v : -v;
+    }
+    sc += (mb > 1500 ? PST.K : KEND)[s.k[0]] - (mw > 1500 ? PST.K : KEND)[s.k[1] ^ 56];
+    return s.turn === W ? sc : -sc;
+  }
+
+  var MATE = 100000, INF = 1000000;
+  var LEVELS = {
+    easy: { depth: 1, ms: 300, qd: 2, noise: 70, slip: 0.12 },
+    normal: { depth: 3, ms: 900, qd: 4, noise: 14, slip: 0 },
+    hard: { depth: 5, ms: 2400, qd: 5, noise: 4, slip: 0 }
+  };
+
+  function order(s, ms) {
+    var b = s.b;
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i], o = 0;
+      if (m.cap || m.cap2) {
+        var a = worth(b[m.f]), gain = (m.cap ? worth(m.cap) : 0) + (m.cap2 ? worth(m.cap2) : 0);
+        var dies = (m.cap && isBurster(m.cap) && m.k !== SHOOT) || (m.cap2 && isBurster(m.cap2));
+        o = dies ? 400 + gain - a : 5000 + 10 * gain - (a >> 3);
+      }
+      else if (m.k === HIT || m.k === SHOOT) o = 120; // cracking stone
+      if (m.k === PROMO) o += (m.p === 'Q' || m.p === 'CR') ? 4000 : 100;
+      m.o = o;
+    }
+    ms.sort(function (x, y) { return y.o - x.o; });
+  }
+
+  // Picks a move for the side to move. Returns {f,t,k,m,p,score,depth,nodes} or null if there is none.
+  function think(s, opt) {
+    opt = opt || LEVELS.normal;
+    var maxDepth = opt.depth || 3, qd0 = opt.qd || 4, noise = opt.noise || 0;
+    var deadline = Date.now() + (opt.ms || 900), nodes = 0, stop = false;
+    var rnd = opt.random || Math.random;
+
+    function qs(st, alpha, beta, qd) {
+      nodes++;
+      var stand = evaluate(st);
+      if (stand >= beta) return stand;
+      if (stand > alpha) alpha = stand;
+      if (qd <= 0) return alpha;
+      var ms = legalMoves(st, true);
+      order(st, ms);
+      for (var i = 0; i < ms.length; i++) {
+        var v = -qs(ms[i].ns, -beta, -alpha, qd - 1);
+        if (v >= beta) return v;
+        if (v > alpha) alpha = v;
+      }
+      return alpha;
+    }
+
+    function ab(st, depth, alpha, beta, ply) {
+      if ((++nodes & 511) === 0 && Date.now() > deadline) stop = true;
+      if (stop) return 0;
+      if (depth <= 0) {
+        if (ply > maxDepth + 6 || !inCheck(st, st.turn)) return qs(st, alpha, beta, qd0);
+        depth = 1; // never judge a position while in check
+      }
+      var ms = legalMoves(st, false);
+      if (!ms.length) return inCheck(st, st.turn) ? -MATE + ply : 0;
+      if (st.half >= 100) return 0;
+      order(st, ms);
+      var best = -INF;
+      for (var i = 0; i < ms.length; i++) {
+        var v = -ab(ms[i].ns, depth - 1, -beta, -alpha, ply + 1);
+        if (stop) return 0;
+        if (v > best) best = v;
+        if (v > alpha) alpha = v;
+        if (alpha >= beta) break;
+      }
+      return best;
+    }
+
+    var rootMoves = legalMoves(s, false);
+    if (!rootMoves.length) return null;
+    order(s, rootMoves);
+    var pick = rootMoves[0], pickScore = 0, reached = 0, i;
+    if (opt.slip && rnd() < opt.slip) {
+      pick = rootMoves[Math.floor(rnd() * rootMoves.length)];
+    } else {
+      for (var d = 1; d <= maxDepth; d++) {
+        var best = -INF, scored = [];
+        for (i = 0; i < rootMoves.length; i++) {
+          var m = rootMoves[i];
+          var floor = best === -INF ? -INF : best - noise - 1;
+          var v = -ab(m.ns, d - 1, -INF, -floor, 1);
+          if (stop) break;
+          scored.push({ m: m, v: v });
+          if (v > best) best = v;
+        }
+        if (stop) break;
+        scored.sort(function (x, y) { return y.v - x.v; });
+        rootMoves = scored.map(function (x) { return x.m; });
+        var near = scored.filter(function (x) { return x.v >= best - noise; });
+        var chosen = near[Math.floor(rnd() * near.length)];
+        pick = chosen.m; pickScore = chosen.v; reached = d;
+        if (best > MATE - 100 || Date.now() > deadline) break;
+      }
+    }
+    return { f: pick.f, t: pick.t, k: pick.k, m: pick.m, p: pick.p, score: pickScore, depth: reached, nodes: nodes };
+  }
+
+  var Engine = {
+    W: W, B: B, NORMAL: NORMAL, DOUBLE: DOUBLE, EP: EP, CASTLE_K: CASTLE_K, CASTLE_Q: CASTLE_Q, PROMO: PROMO, SHOOT: SHOOT, SPRINT: SPRINT, HIT: HIT, LICH: LICH,
+    HOST_OF: HOST_OF, LEVELS: LEVELS, KN: KN, KG: KG,
+    mk: mk, start: start, fromFEN: fromFEN, fix: fix, frozen: frozen, attacked: attacked, inCheck: inCheck,
+    genMoves: genMoves, make: make, legalMoves: legalMoves, perft: perft, key: key, bare: bare,
+    evaluate: evaluate, think: think, isBurster: isBurster, isStone: isStone
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Engine;
+  root.Engine = Engine;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* Creature Chess: the piece set, drawn in code.
+   Every figure sits in a 100x100 box. Colors come from CSS classes:
+   ol outline, m main face, s shaded face, k carved detail, v void, a glow, ln fine line. */
+(function (root) {
+  'use strict';
+
+  // Flip a path left to right. Paths here use only M L Q C Z with absolute x,y pairs.
+  function mirror(d) {
+    var i = 0;
+    return d.replace(/-?\d+(?:\.\d+)?/g, function (num) {
+      var v = parseFloat(num), out = (i++ % 2 === 0) ? 100 - v : v;
+      return String(Math.round(out * 100) / 100);
+    });
+  }
+  function path(cls, d, extra) { return '<path class="' + cls + '" d="' + d + '"' + (extra || '') + '/>'; }
+  function dot(cls, x, y, r) { return '<circle class="' + cls + '" cx="' + x + '" cy="' + y + '" r="' + r + '"/>'; }
+  function both(cls, d) { return path(cls, d) + path(cls, mirror(d)); }
+  function shadow(rx, o) { return '<ellipse class="sh" cx="50" cy="91.5" rx="' + (rx || 25) + '" ry="4.2"' + (o ? ' opacity="' + o + '"' : '') + '/>'; }
+  // A figure that is the same on both sides: the left half is drawn once and mirrored.
+  // The left face takes the light, the right face is shaded.
+  function body(left) {
+    var right = mirror(left), full = left + ' ' + right;
+    return path('ol', full) + path('m', full) + path('s', right);
+  }
+  // Jointed legs: a wide stroke in the outline color under a narrower one in the face color.
+  function legs(list, w) {
+    var out = '', i, inner = w || 4.6, outer = inner + 4.2;
+    for (i = 0; i < list.length; i++) out += path('lo', list[i], ' stroke-width="' + outer + '"') + path('lo', mirror(list[i]), ' stroke-width="' + outer + '"');
+    for (i = 0; i < list.length; i++) out += path('lm', list[i], ' stroke-width="' + inner + '"') + path('ls', mirror(list[i]), ' stroke-width="' + inner + '"');
+    return out;
+  }
+
+  var FOOT = ' L32,80 L26,83 L26,91 L50,91 Z';   // after a straight edge
+  var FOOTC = ' 32,80 L26,83 L26,91 L50,91 Z';  // finishing a curve that ends at the foot
+  var ART = {};
+
+  ART.P = shadow() + body('M50,27 C45,32 38,38 38,46 C38,52 41,56 45,58 L39,61 L39,64 L43,65 C42,72 38,77' + FOOTC);
+
+  ART.R = shadow() + body('M50,22 L45,22 L45,29 L40,29 L40,22 L30,22 L30,36 L35,41 L35,72 L31,78' + FOOT) +
+    path('k', 'M46,66 L46,54 Q46,48 50,44 Q54,48 54,54 L54,66 Z');
+
+  ART.B = shadow() + body('M50,13 C47,13 45.5,15 45.5,17.5 C45.5,19.5 46.5,21 48,22 C43,29 37,37 37,46 C37,53 41,57 45,59 L39,62 L39,65 L43,66 C42,73 38,77' + FOOTC) +
+    path('k', 'M48.5,51 L48.5,36 L50,33 L51.5,36 L51.5,51 Z') + path('k', 'M45,39.5 L55,39.5 L55,42.5 L45,42.5 Z');
+
+  ART.Q = shadow() + body('M50,18 L45.5,32 L40,20 L36.5,34 L30,25 L33,43 L39,46 L39,49 L42,50 C42,62 37,73' + FOOTC) +
+    dot('o2', 50, 15.5, 3) + dot('o2', 40, 17.5, 2.7) + dot('o2s', 60, 17.5, 2.7) + dot('o2', 30, 22.5, 2.7) + dot('o2s', 70, 22.5, 2.7) +
+    dot('k', 50, 63, 4.3);
+
+  ART.K = shadow() +
+    path('ol', 'M47.5,6 L52.5,6 L52.5,11.5 L58,11.5 L58,16.5 L52.5,16.5 L52.5,27 L47.5,27 L47.5,16.5 L42,16.5 L42,11.5 L47.5,11.5 Z') +
+    path('m', 'M47.5,6 L52.5,6 L52.5,11.5 L58,11.5 L58,16.5 L52.5,16.5 L52.5,27 L47.5,27 L47.5,16.5 L42,16.5 L42,11.5 L47.5,11.5 Z') +
+    path('s', 'M50,6 L52.5,6 L52.5,11.5 L58,11.5 L58,16.5 L52.5,16.5 L52.5,27 L50,27 Z') +
+    body('M50,24 C43,24 33,26 31,33 L35,43 L39,46 L39,49 L42,50 C42,62 37,73' + FOOTC) +
+    both('k', 'M41.5,41 L41.5,35 Q41.5,31 44,29 Q46.5,31 46.5,35 L46.5,41 Z');
+
+  (function () {
+    var horse = 'M27,91 L27,83 L33,80 C35,72 41,66 44,58 L37,60 L27,58 L23,50 L31,41 L35,30 L40,21 L43,13 L49,21 C61,26 69,44 67,80 L73,83 L73,91 Z';
+    ART.N = shadow() + path('ol', horse) + path('m', horse) +
+      path('s', 'M49,21 C61,26 69,44 67,80 L73,83 L73,91 L55,91 L55,80 C57,62 57,42 49,21 Z') +
+      path('k', 'M32.5,40.5 L37.5,37 L40.5,40 L37,41.8 Z') + dot('k', 26.6, 51, 1.1) +
+      path('ln', 'M53,29 L58,31 M57,38 L62,39 M59,48 L64,48');
+  })();
+
+  // ----- creatures, awake -----
+  ART.CR = shadow(27) +
+    legs(['M36,58 L23,46 L13,58', 'M34,66 L19,62 L9,76', 'M36,74 L25,78 L18,90']) +
+    body('M50,44 C39,44 30,53 30,65 C30,76 39,84 50,84 Z') +
+    path('ln', 'M34.5,57 Q50,50 65.5,57') + path('ln', 'M38.5,49.5 Q50,45.5 61.5,49.5') +
+    path('o2', 'M45.5,84 L43,93 L48.8,88 Z') + path('o2s', 'M54.5,84 L57,93 L51.2,88 Z') +
+    body('M50,63 C43.5,63 40,68 40,74 C40,81 44.5,87 50,87 Z') +
+    dot('a', 45.8, 74, 2.4) + dot('a', 54.2, 74, 2.4);
+
+  ART.WR = shadow(15, 0.5) +
+    body('M50,10 C43,15 35,26 34,40 C33,54 31,68 26,86 L32,80 L37,90 L43,81 L50,91 Z') +
+    path('v', 'M41,42 C41,31 45,25 50,23 C55,25 59,31 59,42 C59,50 55,54 50,55 C45,54 41,50 41,42 Z') +
+    both('a', 'M43.5,39.5 L48,41.5 L47.4,44.4 L44,43 Z');
+
+  ART.SP = shadow(26) +
+    body('M50,28 L46,28 L46,34 L41,34 L41,25 L33,25 L32,38 L28,44 C25,58 25,74 24,86 L24,91 L50,91 Z') +
+    path('v', 'M36,77 L36,63 C36,54 43,50 50,50 C57,50 64,54 64,63 L64,77 Z') +
+    dot('a', 50, 65, 4.6) +
+    path('m', 'M40.5,55.5 L43,63 L46,53 Z') + path('s', 'M54,53 L57,63 L59.5,55.5 Z') +
+    path('m', 'M38,77 L41,70 L44,77 Z') + path('m', 'M47,77 L50,71 L53,77 Z') + path('s', 'M56,77 L59,70 L62,77 Z') +
+    path('a', 'M50,79 C47,85 47,88 50,89 C53,88 53,85 50,79 Z') +
+    dot('a', 39.5, 43.5, 2.3) + dot('a', 60.5, 43.5, 2.3);
+
+  ART.WV = shadow(24) + path('th', 'M50,0 L50,28') +
+    legs(['M43,38 L29,24 L17,34', 'M41,43 L24,38 L10,52', 'M41,49 L23,54 L11,72', 'M44,54 L31,68 L24,88'], 4) +
+    body('M50,47 C38,47 31,57 31,68 C31,80 39,89 50,89 Z') +
+    body('M50,27 C43,27 39,32 39,39 C39,46 44,51 50,51 Z') +
+    path('a', 'M50,58 L55,68 L50,81 L45,68 Z') +
+    dot('a', 46.3, 38.5, 1.9) + dot('a', 53.7, 38.5, 1.9) + dot('a', 47.8, 33.6, 1.3) + dot('a', 52.2, 33.6, 1.3);
+
+  ART.BM = shadow(24) +
+    legs(['M44,40 L33,33 L27,41'], 3.4) +
+    body('M50,8 L46.5,19 L41,11 L41,24 C39,30 42,35 45,38 L42,41 C33,45 27,55 27,67 C27,80 37,90 50,90 Z') +
+    path('ln', 'M30.5,58 Q50,50 69.5,58') +
+    dot('a', 42, 64, 4) + dot('a', 56.5, 60.5, 4.6) + dot('a', 50, 74.5, 5.2) + dot('a', 61.5, 73, 3.5) + dot('a', 38.5, 76, 3.1) +
+    dot('a', 46.6, 26, 1.8) + dot('a', 53.4, 26, 1.8);
+
+  (function () {
+    var wing = 'M40,46 L15,22 L19,40 L10,42 L18,52 L12,60 L24,62 L36,62 Z';
+    ART.GA = shadow(26) + path('ol', wing + ' ' + mirror(wing)) + path('m', wing) + path('s', mirror(wing)) +
+      body('M50,25 L46,25 L42,14 L40,27 C36,31 36,38 40,42 L37,46 C32,54 30,66 31,78 L27,83 L27,91 L50,91 Z') +
+      both('a', 'M42.5,32 L47.5,34 L46.8,36.6 L43,35.4 Z') +
+      path('ln', 'M45,40.5 L50,42.5 L55,40.5') +
+      path('ln', 'M40,83 L40,78 M44.5,83 L44.5,79 M60,83 L60,78 M55.5,83 L55.5,79');
+  })();
+
+  ART.BA = shadow(16, 0.5) +
+    path('al', 'M27,42 Q21,50 27,58') + path('al', 'M73,42 Q79,50 73,58') + path('al', 'M20,38 Q11,50 20,62') + path('al', 'M80,38 Q89,50 80,62') +
+    body('M50,12 L44,17 L40,10 L39,21 L32,18 L36,28 L29,32 L37,37 C36,42 38,46 41,48 C35,56 31,70 26,88 L32,82 L37,91 L43,83 L50,91 Z') +
+    path('v', 'M45.5,40 C45.5,35 47.5,33 50,33 C52.5,33 54.5,35 54.5,40 C54.5,46 52.5,48.5 50,48.5 C47.5,48.5 45.5,46 45.5,40 Z') +
+    both('a', 'M42.5,27 L47,28.5 L46.5,31.5 L43,30.5 Z');
+
+  ART.NE = shadow(25) +
+    path('lo', 'M72,31 L72,90', ' stroke-width="7.6"') + path('ls', 'M72,31 L72,90', ' stroke-width="3.4"') +
+    dot('o2s', 72, 24, 5.6) + dot('a', 72, 24, 3.4) +
+    body('M50,11 C44,15 39,23 39,33 L30,37 L35,45 C33,58 31,72 28,84 L26,91 L50,91 Z') +
+    path('v', 'M43,35 C43,27 46,22.5 50,21 C54,22.5 57,27 57,35 C57,40 54,43 50,43 C46,43 43,40 43,35 Z') +
+    both('a', 'M44.5,33 L48.3,34.6 L47.8,37 L45,36 Z') +
+    path('ln', 'M36.5,49 Q50,55 63.5,49');
+
+  ART.LI = shadow() +
+    body('M50,9 L46,20 L41,11 L39,24 C34,27 33,35 36,41 L39,46 L42,48 L42,52 L45,54 C44,64 39,74 32,80 L26,83 L26,91 L50,91 Z') +
+    '<ellipse class="v" cx="44.3" cy="34" rx="3.5" ry="4.2"/><ellipse class="v" cx="55.7" cy="34" rx="3.5" ry="4.2"/>' +
+    dot('a', 44.3, 34.4, 1.5) + dot('a', 55.7, 34.4, 1.5) +
+    path('v', 'M50,38.5 L48.2,42.3 L51.8,42.3 Z') +
+    path('ln', 'M44,46.5 L56,46.5 M47,44.8 L47,48.2 M50,44.8 L50,48.2 M53,44.8 L53,48.2');
+
+  // ----- small marks for a creature still asleep inside a piece (16x16 box) -----
+  var RUNE = {
+    CR: '<path class="rl rb" d="M3.4,13.6 L6.4,2.4 M6.9,14 L9.9,2.8 M10.4,13.6 L13.4,2.4"/>',
+    WR: '<path d="M3.6,14.2 L3.6,7 Q3.6,1.8 8,1.8 Q12.4,1.8 12.4,7 L12.4,14.2 L10.2,12 L8,14.2 L5.8,12 Z"/>',
+    SP: '<path d="M8,1.6 Q2.6,8.6 4.6,11.8 Q8,15.6 11.4,11.8 Q13.4,8.6 8,1.6 Z"/>',
+    WV: '<path class="rl" d="M2,14 L2,1.6 M2,14 L14.4,14 M2,14 L12.6,3.4 M2,5.6 Q9,6.6 10.4,14 M2,9.9 Q5.6,10.4 6.1,14"/>',
+    BU: '<circle cx="8" cy="8" r="2.4"/><path class="rl" d="M8,1 L8,3.6 M8,12.4 L8,15 M1,8 L3.6,8 M12.4,8 L15,8 M3,3 L4.9,4.9 M11.1,11.1 L13,13 M13,3 L11.1,4.9 M4.9,11.1 L3,13"/>',
+    BM: '<circle cx="8" cy="4.9" r="3.1"/><circle cx="4.6" cy="10.9" r="3.1"/><circle cx="11.4" cy="10.9" r="3.1"/>',
+    GA: '<path class="rl" d="M3,2.6 L13,2.6 L13,8 Q13,12.6 8,14.6 Q3,12.6 3,8 Z M8.6,2.6 L6.6,6.6 L9.6,9 L7.6,14"/>',
+    PA: '<path class="rl rb" d="M11.6,2.8 C5.6,1.8 3.8,6 8,8 C12.2,10 10.4,14.2 4.4,13.2"/>',
+    BA: '<path class="rl" d="M3,5 Q6.2,8 3,11 M7,3 Q11.6,8 7,13 M11,1.4 Q16.4,8 11,14.6"/>',
+    NE: '<path fill-rule="evenodd" d="M8,1.8 C4.2,1.8 2.4,4.6 2.4,7.4 C2.4,9.5 3.5,10.9 5,11.6 L5,14.2 L11,14.2 L11,11.6 C12.5,10.9 13.6,9.5 13.6,7.4 C13.6,4.6 11.8,1.8 8,1.8 Z M5.9,5.4 a1.5,1.7 0 1,0 0.01,0 Z M10.1,5.4 a1.5,1.7 0 1,0 0.01,0 Z"/>',
+    LI: '<path d="M2.4,12.8 L2.4,4.8 L5.6,8 L8,2.8 L10.4,8 L13.6,4.8 L13.6,12.8 Z"/>'
+  };
+
+  var Pieces = {
+    art: function (t) { return ART[t] || ''; },
+    svg: function (t, cls) { return '<svg class="fig ' + (cls || '') + '" viewBox="0 0 100 100" aria-hidden="true">' + (ART[t] || '') + '</svg>'; },
+    rune: function (h, cls) { return '<svg class="rune ' + (cls || '') + '" viewBox="0 0 16 16" aria-hidden="true">' + (RUNE[h] || '') + '</svg>'; },
+    mirror: mirror
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Pieces;
+  root.Pieces = Pieces;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+(function () {
+'use strict';
+var TARGET = 'app', BUILD = 1796657570;
+/* Creature Chess: the screen. This file: small helpers and the words. */
+var E = Engine, P = Pieces;
+function $(id) { return document.getElementById(id); }
+function el(tag, cls) { var n = document.createElement(tag); if (cls) n.className = cls; return n; }
+
+var NAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king', CR: 'Crawler', WR: 'Wraith', SP: 'Spitter', WV: 'Weaver', BM: 'Broodmother', GA: 'Gargoyle', BA: 'Banshee', NE: 'Necromancer' };
+var CREATURE = { CR: 'Crawler', PA: 'Parasite', WR: 'Wraith', BA: 'Banshee', SP: 'Spitter', GA: 'Gargoyle', WV: 'Weaver', BU: 'Burster', BM: 'Broodmother', NE: 'Necromancer', LI: 'Lich' };
+var OPTIONS = { P: ['CR', 'PA'], B: ['WR', 'BA'], R: ['SP', 'GA'], N: ['WV', 'BU'], Q: ['BM', 'NE'], K: ['LI'] };
+var LORE = {
+  hCR: 'A <b>Crawler</b> sleeps in this pawn. It wakes the first time the pawn captures.',
+  hWR: 'A <b>Wraith</b> sleeps in this bishop. If the bishop is captured, the Wraith rises on the square the bishop started on, as long as that square is empty.',
+  hSP: 'A <b>Spitter</b> sleeps in this rook. It wakes the first time the rook captures.',
+  hWV: 'A <b>Weaver</b> sleeps in this knight. It wakes the first time the knight captures.',
+  hBU: 'A <b>Burster</b> lives in this knight. Whatever captures it dies with it, and a king cannot capture it.',
+  hBM: 'The <b>Broodmother</b> sleeps in this queen. She wakes the first time the queen captures.',
+  hGA: 'A <b>Gargoyle</b> sleeps in this rook, under stone. The first capture only cracks the stone and wakes it, and the attacker stays where it was.',
+  hPA: 'A <b>Parasite</b> lives in this pawn. The piece it captures switches sides instead of dying, and the Parasite is used up.',
+  GA: '<b>Gargoyle.</b> Its stone is gone. It moves like a rook and can now be captured like any piece.',
+  hBA: 'A <b>Banshee</b> sleeps in this bishop. It wakes the first time the bishop captures.',
+  BA: '<b>Banshee.</b> Moves like a bishop. Wherever it lands, its scream throws every enemy piece touching it one square back, if there is room. Kings hold their ground.',
+  hNE: 'A <b>Necromancer</b> sleeps in this queen. At her first capture made while one of her side’s dead can rise, she wakes and raises the strongest of them on its starting square.',
+  NE: '<b>Necromancer.</b> Her power is spent. She moves like a queen.',
+  hLI: 'A <b>Lich</b> sleeps in this king. The first time it is checkmated, it rises on its starting square instead of losing, if that square is empty and not under attack.',
+  hLX: '<b>Lich.</b> It has used its second life. The next checkmate ends the game.',
+  CR: '<b>Crawler.</b> Jumps like a knight, then may jump again. It can capture on both jumps, so it threatens anything within two jumps.',
+  WR: '<b>Wraith.</b> Glides along diagonals straight through other pieces.',
+  SP: '<b>Spitter.</b> Moves like a rook but never captures by moving. It kills in a straight line up to 3 squares away and stays where it is.',
+  WV: '<b>Weaver.</b> Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.',
+  BM: '<b>Broodmother.</b> Moves like a queen. Each capture leaves a sleeping Crawler on the square she left.'
+};
+var WEB = '<svg class="web" viewBox="0 0 100 100" aria-hidden="true"><path d="M4,4 L96,96 M96,4 L4,96 M50,2 L50,98 M2,50 L98,50 M50,20 L80,50 L50,80 L20,50 Z M50,35 L65,50 L50,65 L35,50 Z"/></svg>';
+
+function sqName(q) { return 'abcdefgh'[q & 7] + ((q >> 3) + 1); }
+function isCreature(t) { return t.length === 2; }
+
+// Square -> creature for both armies with every creature on.
+function defaultHosts() { return { 12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI', 52: 'CR', 51: 'PA', 58: 'WR', 56: 'SP', 63: 'GA', 57: 'WV', 62: 'BU', 61: 'BA', 59: 'BM', 60: 'LI' }; }
+
+// Change the creature inside the piece on square q to the next one it can hold (each side has one of each).
+// Returns the creature now there, null if it was taken out, undefined if that square holds nothing to change.
+function cycleHost(hosts, state, q) {
+  var p = state.b[q], opts = p && OPTIONS[p.t];
+  if (!opts) return undefined;
+  var cur = hosts[q] || null, idx = cur ? opts.indexOf(cur) : -1, next = idx + 1 < opts.length ? opts[idx + 1] : null;
+  delete hosts[q];
+  if (next) {
+    Object.keys(hosts).forEach(function (k) { if (hosts[k] === next && state.b[k] && state.b[k].c === p.c) delete hosts[k]; });
+    hosts[q] = next;
+  }
+  return next;
+}
+
+// The color this device plays: 0 pale, 1 dark. Every "your" and "their" on the screen goes through whose().
+var me = 0;
+function whose(c, capital) { return c === me ? (capital ? 'Your ' : 'your ') : (capital ? 'Their ' : 'their '); }
+
+/* The board: squares, pieces, marks, effects, the promotion picker and the end-of-game banner.
+   It draws what it is given and reports taps. It knows nothing about turns or opponents. */
+var Board = (function () {
+  var boardEl = $('board'), sqEls = [], markEls = [], pcsEl, fxEl, promoEl, overEl, pcMap = {}, drawn = null;
+
+  function place(node, q) { node.style.setProperty('--x', q & 7); node.style.setProperty('--y', 7 - (q >> 3)); }
+
+  // onTap(square) is called for every tap on the board.
+  function build(onTap) {
+    var sqs = el('div', 'sqs'), marks = el('div', 'marks');
+    for (var r = 7; r >= 0; r--) for (var f = 0; f < 8; f++) {
+      var q = r * 8 + f, b = el('button', 'sq ' + ((r + f) % 2 ? 'l' : 'dk'));
+      b.type = 'button'; b.id = 'sq-' + sqName(q); b.setAttribute('data-sq', q);
+      sqs.appendChild(b); sqEls[q] = b;
+      var m = el('div', 'mark'); marks.appendChild(m); markEls[q] = m;
+    }
+    pcsEl = el('div', 'pcs'); fxEl = el('div', 'fx');
+    promoEl = el('div', 'promo'); promoEl.hidden = true;
+    overEl = el('div', 'over'); overEl.hidden = true;
+    boardEl.appendChild(sqs); boardEl.appendChild(pcsEl); boardEl.appendChild(marks); boardEl.appendChild(fxEl);
+    boardEl.appendChild(promoEl); boardEl.appendChild(overEl);
+    sqs.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('.sq') : null;
+      if (t) onTap(+t.getAttribute('data-sq'));
+    });
+  }
+
+  function draw(s) {
+    var seen = {}, q, p;
+    drawn = s;
+    for (q = 0; q < 64; q++) {
+      p = s.b[q];
+      var risen = !!p && p.t === 'K' && p.h === 'LX', asleep = !!p && !!p.h && !risen;
+      sqEls[q].setAttribute('aria-label', sqName(q) + (p ? ', ' + whose(p.c) + (risen ? 'Lich' : NAME[p.t]) + (asleep ? ' holding a ' + CREATURE[p.h] : '') : ', empty'));
+      if (!p) continue;
+      seen[p.id] = true;
+      var rec = pcMap[p.id], stuck = E.frozen(s, q), side = p.c ? 'd' : 'w', art = risen ? 'LI' : p.t;
+      var sig = side + art + (asleep ? p.h : '') + (stuck ? '!' : '');
+      if (!rec) {
+        rec = pcMap[p.id] = { el: el('div', 'pc'), sig: '' };
+        rec.el.style.transition = 'none'; place(rec.el, q);
+        pcsEl.appendChild(rec.el);
+        void rec.el.offsetWidth; rec.el.style.transition = '';
+      }
+      if (rec.sig !== sig) {
+        rec.el.className = 'pc ' + side + (asleep ? ' host' : '') + (isCreature(art) ? ' awake' : '') + (stuck ? ' stuck' : '');
+        rec.el.innerHTML = P.svg(art, side) + (asleep ? '<span class="badge">' + P.rune(p.h, side) + '</span>' : '') + (stuck ? WEB : '');
+        rec.sig = sig;
+      }
+      place(rec.el, q);
+    }
+    Object.keys(pcMap).forEach(function (id) {
+      if (seen[id]) return;
+      var node = pcMap[id].el; delete pcMap[id];
+      node.classList.add('gone');
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 320);
+    });
+  }
+
+  // v: { S, phase: 'setup'|'play'|'over', sel, sprint, last, legal }
+  function paint(v) {
+    var q, i, m;
+    for (q = 0; q < 64; q++) { sqEls[q].classList.remove('sel', 'last', 'chk'); markEls[q].className = 'mark'; }
+    if (v.last && v.phase !== 'setup') { sqEls[v.last.f].classList.add('last'); sqEls[v.last.t].classList.add('last'); }
+    if (v.S && v.phase !== 'setup') for (i = 0; i < 2; i++) if (E.inCheck(v.S, i)) sqEls[v.S.k[i]].classList.add('chk');
+    if (v.sprint) {
+      sqEls[v.sprint.mid].classList.add('sel');
+      if (v.sprint.stay) markEls[v.sprint.mid].classList.add('stay');
+      for (i = 0; i < v.sprint.moves.length; i++) { q = v.sprint.moves[i].t; markEls[q].classList.add(!v.sprint.view.b[q] ? 'go' : (E.isStone(v.sprint.view.b[q]) ? 'hit' : 'eat')); }
+    } else if (v.sel >= 0) {
+      sqEls[v.sel].classList.add('sel');
+      if (v.phase === 'play') for (i = 0; i < v.legal.length; i++) {
+        m = v.legal[i];
+        if (m.f !== v.sel) continue;
+        q = m.k === E.SPRINT ? m.m : m.t;
+        markEls[q].classList.add(m.k === E.SHOOT ? 'spit' : (m.k === E.HIT ? 'hit' : (v.S.b[q] || m.k === E.EP ? 'eat' : 'go')));
+      }
+    }
+  }
+
+  function fxAt(cls, q, ms) {
+    var n = el('div', cls); place(n, q); fxEl.appendChild(n);
+    setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, ms || 600);
+  }
+  function flag(q, cls, ms) {
+    var p = drawn.b[q]; if (!p || !pcMap[p.id]) return;
+    var node = pcMap[p.id].el; node.classList.add(cls);
+    setTimeout(function () { node.classList.remove(cls); }, ms || 800);
+  }
+  // Shows what a move set off. Call it right after drawing the position the move led to.
+  function effects(log, moverColor) {
+    log.forEach(function (ev) {
+      if (ev.e === 'burst') fxAt('boom', ev.sq, 650);
+      else if (ev.e === 'spit') {
+        var g = el('div', 'glob ' + (moverColor ? 'd' : 'w')); place(g, ev.f); fxEl.appendChild(g);
+        void g.offsetWidth; place(g, ev.sq);
+        setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); fxAt('splash ' + (moverColor ? 'd' : 'w'), ev.sq, 500); }, 190);
+      }
+      else if (ev.e === 'wake' || ev.e === 'crack' || ev.e === 'turn' || ev.e === 'lich') flag(ev.sq, 'wake', 900);
+      else if (ev.e === 'rise' || ev.e === 'raise') flag(ev.sq, 'rise', 900);
+      else if (ev.e === 'scream') fxAt('howl ' + (ev.c ? 'd' : 'w'), ev.sq, 650);
+      else if (ev.e === 'egg') flag(ev.sq, 'born', 600);
+    });
+  }
+
+  // The promotion picker. opts: the legal promotions onto one square. pick(move) is called with the one chosen.
+  function promo(opts, color, pick) {
+    promoEl.innerHTML = '';
+    var row = el('div', 'row');
+    opts.forEach(function (m) {
+      var b = el('button', 'pick'); b.type = 'button'; b.innerHTML = P.svg(m.p, color ? 'd' : 'w');
+      b.setAttribute('aria-label', 'Promote to ' + NAME[m.p]);
+      b.addEventListener('click', function () { promoEl.hidden = true; pick(m); });
+      row.appendChild(b);
+    });
+    promoEl.appendChild(row); promoEl.hidden = false;
+  }
+  function promoOpen() { return !promoEl.hidden; }
+  function promoHide() { promoEl.hidden = true; }
+
+  // The end-of-game banner. buttons: [{ id, label, primary, fn }]. A falsy text takes it away.
+  function over(text, buttons) {
+    if (!text) { overEl.hidden = true; return; }
+    overEl.innerHTML = '';
+    var h = el('h2'); h.textContent = text; overEl.appendChild(h);
+    var row = el('div', 'row');
+    buttons.forEach(function (b) {
+      var n = el('button', 'btn' + (b.primary ? ' primary' : '')); n.type = 'button'; n.id = b.id; n.textContent = b.label;
+      n.addEventListener('click', b.fn); row.appendChild(n);
+    });
+    overEl.appendChild(row); overEl.hidden = false;
+  }
+
+  return { build: build, draw: draw, paint: paint, effects: effects, promo: promo, promoOpen: promoOpen, promoHide: promoHide, over: over };
+})();
+
+/* The hand: the position on the table, picking a piece, the Crawler's two jumps, promotion, and playing a
+   move with its effects. The game in charge (`game`) decides everything else through these:
+     setupTap(q)   a tap on the board while creatures are being chosen
+     landed(move)  a move has just landed; S is already the new position
+     after()       a moment later: what happens next
+     turnText()    the headline
+     hint()        the line under it when there is nothing else to say
+     chrome()      show and hide this game's own buttons and banner */
+var turnEl = $('turn'), loreEl = $('lore');
+var HINT_PLAY = 'Tap one of your pieces to see where it can go.';
+
+var game = null;
+var phase = 'setup';   // setup | play | over
+var S = null, legal = [];
+var sel = -1, sprint = null, lastMove = null, note = '', busy = false;
+
+function refresh() {
+  game.chrome();
+  turnEl.textContent = game.turnText();
+  if (!note) note = game.hint();
+  loreEl.innerHTML = note;
+  Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal });
+}
+
+function describe(p, q) {
+  var text = p.h ? LORE['h' + p.h] : (LORE[p.t] || (whose(p.c, true) + NAME[p.t] + '.'));
+  if (phase === 'play') {
+    if (E.frozen(S, q)) text += ' It is stuck in a Weaver’s web and cannot move.';
+    else if (p.c === me && S.turn === me && !legal.some(function (m) { return m.f === q; })) text += ' It has no legal move right now.';
+  }
+  return text;
+}
+
+// What a move set off, in words.
+function tell(log, moverColor) {
+  var out = [];
+  log.forEach(function (ev) {
+    var who = whose(ev.c, true);
+    if (ev.e === 'wake') out.push(who + NAME[ev.t] + ' wakes.');
+    else if (ev.e === 'rise') out.push(who + 'Wraith rises on its home square.');
+    else if (ev.e === 'burst') out.push('The Burster bursts and takes its killer with it.');
+    else if (ev.e === 'egg') out.push(who + 'Broodmother leaves a sleeping Crawler behind.');
+    else if (ev.e === 'scream') { if (ev.n) out.push(who + 'Banshee screams and throws ' + (ev.n === 1 ? 'a piece' : ev.n + ' pieces') + ' back.'); }
+    else if (ev.e === 'raise') out.push(who + 'Necromancer raises one of ' + whose(ev.c) + 'dead.');
+    else if (ev.e === 'lich') out.push(who + 'Lich rises on its starting square.');
+    else if (ev.e === 'crack') out.push('The stone cracks and ' + whose(ev.c) + 'Gargoyle wakes.');
+    else if (ev.e === 'turn') out.push(who + 'Parasite takes over ' + whose(1 - ev.c) + 'piece.');
+    else if (ev.e === 'spit') out.push(whose(moverColor, true) + 'Spitter spits.');
+  });
+  return out.join(' ');
+}
+
+function onSquare(q) {
+  if (phase === 'setup') return game.setupTap(q);
+  if (phase !== 'play' || busy || S.turn !== me || Board.promoOpen()) return;
+  if (sprint) return sprintTap(q);
+  if (sel >= 0) {
+    var opts = legal.filter(function (m) { return m.f === sel && (m.k === E.SPRINT ? m.m : m.t) === q; });
+    if (opts.length) return choose(opts, q);
+  }
+  var p = S.b[q];
+  if (p) { sel = q; note = describe(p, q); } else { sel = -1; note = ''; }
+  refresh();
+}
+function choose(opts, q) {
+  if (opts[0].k === E.PROMO) return Board.promo(opts, me, function (m) { commit(m, false); });
+  var jumps = opts.filter(function (m) { return m.k === E.SPRINT; });
+  var stay = opts.filter(function (m) { return m.k !== E.SPRINT; })[0] || null;
+  if (!jumps.length) return commit(opts[0], false);
+  // The Crawler has made its first jump. Show it there and offer the second.
+  sprint = { from: sel, mid: q, moves: jumps, stay: stay, view: E.make(S, { f: sel, t: q, k: E.NORMAL, m: -1, p: null }) };
+  Board.draw(sprint.view);
+  note = stay ? 'Jump again, or tap the Crawler to stay here.' : 'The Crawler has to jump again from here.';
+  refresh();
+}
+function sprintTap(q) {
+  var m = null, i;
+  for (i = 0; i < sprint.moves.length; i++) if (sprint.moves[i].t === q) m = sprint.moves[i];
+  if (!m && q === sprint.mid && sprint.stay) m = sprint.stay;
+  if (m) return commit(m, true);
+  sprint = null; note = ''; Board.draw(S); refresh(); // tapped elsewhere: take the jump back
+}
+
+// Play move m on the table, whoever chose it.
+function commit(m, firstJumpShown) {
+  var prev = S, mover = S.turn, log = [], ns = E.make(S, m, log);
+  busy = true; sel = -1; sprint = null;
+  function land() {
+    S = ns; lastMove = { f: m.f, t: m.t };
+    game.landed(m);
+    Board.draw(S); Board.effects(log, mover);
+    note = tell(log, mover);
+    refresh();
+    setTimeout(game.after, 280);
+  }
+  if (m.k === E.SPRINT && !firstJumpShown) {
+    Board.draw(E.make(prev, { f: m.f, t: m.m, k: E.NORMAL, m: -1, p: null }));
+    setTimeout(land, 280);
+  } else land();
+}
+
+/* Playing the computer. You are the pale army at the bottom; the computer is the dark one. */
+var Cpu = (function () {
+  var HINT_SETUP = 'Tap a piece on either side to hide a creature in it. Tap it again to change it or take it out.';
+  var BANNER = [{ id: 'again', label: 'Play again', primary: true, fn: startGame }, { id: 'change', label: 'Change creatures', fn: showSetup }];
+
+  var hosts = defaultHosts(); // square -> creature, both armies
+  var level = 'normal';
+  var hist = [], counts = {}, result = '';
+  var thinking = false, rising = false, askToken = 0;
+
+  // ---------- what the hand asks ----------
+  function chrome() {
+    var playing = phase !== 'setup';
+    $('setup-controls').hidden = playing;
+    $('play-controls').hidden = !playing;
+    $('undo').disabled = hist.length < 2;
+    Board.over(phase === 'over' ? result : '', BANNER);
+  }
+  function turnText() {
+    if (phase === 'setup') return 'Choose your creatures';
+    if (phase === 'over') return result;
+    if (rising) return 'Checkmate.';
+    if (thinking || S.turn === 1) return 'The computer is thinking.';
+    return E.inCheck(S, 0) ? 'Check. Your move.' : 'Your move.';
+  }
+  function hint() { return phase === 'setup' ? HINT_SETUP : (phase === 'play' ? HINT_PLAY : ''); }
+  function landed() { hist.push(S); }
+
+  // Drop whatever the computer or a rising Lich was about to do.
+  function halt() { askToken++; thinking = false; busy = false; rising = false; }
+
+  // ---------- setup ----------
+  function showSetup() {
+    halt();
+    phase = 'setup'; S = E.start(hosts); hist = []; legal = []; counts = {};
+    sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
+    Board.draw(S); refresh();
+  }
+  function setupTap(q) {
+    var p = S.b[q];
+    if (!p) { sel = -1; note = ''; refresh(); return; }
+    sel = q;
+    var next = cycleHost(hosts, S, q);
+    if (next === undefined) { note = ''; refresh(); return; }
+    S = E.start(hosts); Board.draw(S);
+    note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
+    refresh();
+  }
+  function mirrorHosts() {
+    var out = {};
+    Object.keys(hosts).forEach(function (k) { if (+k < 32) { out[k] = hosts[k]; out[+k ^ 56] = hosts[k]; } });
+    hosts = out; S = E.start(hosts); sel = -1; Board.draw(S);
+    note = 'The computer now has the same creatures as you, in the same places.'; refresh();
+  }
+  function clearHosts() {
+    hosts = {}; S = E.start(hosts); sel = -1; Board.draw(S);
+    note = 'All creatures taken out. This is plain chess until you add some.'; refresh();
+  }
+  function startGame() {
+    halt();
+    phase = 'play'; S = E.start(hosts); hist = [S]; counts = {}; counts[E.key(S)] = 1;
+    legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; note = ''; result = '';
+    Board.draw(S); refresh();
+  }
+
+  // ---------- after every move ----------
+  function afterMove() {
+    busy = false;
+    legal = E.legalMoves(S);
+    var k = E.key(S), end = '';
+    counts[k] = (counts[k] || 0) + 1;
+    if (!legal.length) end = E.inCheck(S, S.turn) ? (S.turn === 0 ? 'Checkmate. The computer wins.' : 'Checkmate. You win.') : 'Stalemate. The game is a draw.';
+    else if (S.half >= 100) end = 'Fifty moves with no capture or pawn move. The game is a draw.';
+    else if (counts[k] >= 3) end = 'The same position came up three times. The game is a draw.';
+    else if (E.bare(S)) end = 'Neither side can force checkmate. The game is a draw.';
+    if (end) { phase = 'over'; result = end; refresh(); return; }
+    if (legal.length === 1 && legal[0].k === E.LICH) {
+      // Checkmate, but this king holds a Lich with its life unspent: it rises by itself.
+      var rise = legal[0], token = ++askToken;
+      busy = true; rising = true;
+      note = 'Checkmate, but ' + whose(S.turn) + 'Lich has a life left.';
+      refresh();
+      setTimeout(function () { if (token !== askToken) return; rising = false; busy = false; commit(rise, false); }, 1300);
+      return;
+    }
+    refresh();
+    if (S.turn === 1) askComputer();
+  }
+
+  // ---------- the computer's move ----------
+  var worker = null, pending = null, reqId = 0, watchdog = null;
+  try {
+    var src = $('engine').textContent + '\nself.onmessage=function(e){self.postMessage({id:e.data.id,r:Engine.think(e.data.s,e.data.o)});};';
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    worker.onmessage = function (e) {
+      if (!pending || e.data.id !== pending.id) return;
+      clearTimeout(watchdog); var d = pending.done; pending = null; d(e.data.r);
+    };
+    worker.onerror = function () { worker = null; onMainThread(); };
+  } catch (err) { worker = null; }
+  function onMainThread() {
+    clearTimeout(watchdog);
+    if (!pending) return;
+    var d = pending.done, st = pending.s, o = pending.o; pending = null;
+    setTimeout(function () { d(E.think(st, { depth: Math.min(o.depth, 3), ms: Math.min(o.ms, 900), qd: o.qd, noise: o.noise, slip: o.slip })); }, 30);
+  }
+  function askComputer() {
+    var token = ++askToken, began = Date.now(), opt = E.LEVELS[level], st = S;
+    busy = true; thinking = true; refresh();
+    function done(r) {
+      if (token !== askToken) return;
+      setTimeout(function () {
+        if (token !== askToken) return;
+        var m = null;
+        if (r) m = legal.filter(function (x) { return x.f === r.f && x.t === r.t && x.k === r.k && x.m === r.m && x.p === r.p; })[0];
+        thinking = false; busy = false;
+        commit(m || legal[0], false);
+      }, Math.max(0, 500 - (Date.now() - began)));
+    }
+    pending = { id: ++reqId, done: done, s: st, o: opt };
+    if (worker) {
+      try {
+        worker.postMessage({ id: pending.id, s: st, o: opt });
+        watchdog = setTimeout(function () { worker = null; onMainThread(); }, opt.ms + 5000);
+      } catch (err2) { worker = null; onMainThread(); }
+    } else onMainThread();
+  }
+
+  function takeBack() {
+    if (hist.length < 2) return;
+    halt(); pending = null; clearTimeout(watchdog);
+    hist.pop();
+    for (;;) {
+      while (hist.length > 1 && hist[hist.length - 1].turn !== 0) hist.pop();
+      var only = E.legalMoves(hist[hist.length - 1]);
+      if (hist.length > 1 && only.length === 1 && only[0].k === E.LICH) { hist.pop(); continue; }
+      break;
+    }
+    S = hist[hist.length - 1]; phase = 'play'; result = '';
+    counts = {}; hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
+    legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; Board.promoHide();
+    note = 'Move taken back.'; Board.draw(S); refresh();
+  }
+
+  function setLevel(l) {
+    level = E.LEVELS[l] ? l : 'normal';
+    var bs = document.querySelectorAll('[data-level]');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', bs[i].getAttribute('data-level') === level ? 'true' : 'false');
+  }
+
+  // ---------- coming and going ----------
+  function wire() {
+    $('start').addEventListener('click', startGame);
+    $('mirror').addEventListener('click', mirrorHosts);
+    $('clear').addEventListener('click', clearHosts);
+    $('undo').addEventListener('click', takeBack);
+    $('newgame').addEventListener('click', showSetup);
+    var bs = document.querySelectorAll('[data-level]');
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { setLevel(this.getAttribute('data-level')); });
+  }
+  // saved: what snapshot() returned earlier, or {} for a fresh start.
+  function open(saved) {
+    me = 0;
+    if (saved.hosts) hosts = saved.hosts;
+    setLevel(saved.level || 'normal');
+    if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) {
+      hist = saved.hist.map(E.fix); S = hist[hist.length - 1]; phase = 'play'; // fix() also brings a game saved by an older version up to date
+      hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
+      counts[E.key(S)]--; // afterMove counts the current position again
+      Board.draw(S); afterMove();
+    } else showSetup();
+  }
+  function snapshot() { return { mode: phase, hosts: hosts, level: level, hist: hist.slice(-80) }; }
+  // For testing: put any position on the table and play from it.
+  function load(state) {
+    halt(); phase = 'play'; S = E.fix(state); hist = [S]; counts = {};
+    sel = -1; sprint = null; lastMove = null; note = ''; result = ''; Board.draw(S); afterMove();
+  }
+
+  return { setupTap: setupTap, landed: landed, after: afterMove, turnText: turnText, hint: hint, chrome: chrome,
+           wire: wire, open: open, snapshot: snapshot, load: load };
+})();
+
+/* Home-screen app only: keep a copy for playing with no connection, and move to a newer version by itself. */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+function checkForUpdate() {
+  if (phase === 'play') return; // never in the middle of a game
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+    if (!v || !(v.build > BUILD) || phase === 'play') return;
+    if (location.search.indexOf('v=' + v.build) >= 0) return; // already reloaded for this one
+    location.replace(location.pathname + '?v=' + v.build);
+  }).catch(function () {});
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForUpdate(); });
+setTimeout(checkForUpdate, 2500);
+
+/* Start-up: build the board, fill in the creature guide, hand the table to a game. */
+function fillBestiary() {
+  var arts = document.querySelectorAll('[data-art]');
+  for (var i = 0; i < arts.length; i++) {
+    var t = arts[i].getAttribute('data-art');
+    var plain = { BU: 'N', PA: 'P' }[t];
+    arts[i].innerHTML = plain ? P.svg(plain, 'w') + '<span class="badge">' + P.rune(t, 'w') + '</span>' : P.svg(t, 'w');
+  }
+}
+
+function boot(saved) {
+  Board.build(onSquare); fillBestiary();
+  Cpu.wire();
+  game = Cpu; Cpu.open(saved || {});
+}
+
+var hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(Cpu.snapshot);
+if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+
+// For testing.
+window.creatureChess = { load: Cpu.load, state: function () { return S; } };
+})();
+</script>
+</body>
+</html>

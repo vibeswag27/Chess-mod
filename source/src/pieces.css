@@ -1,0 +1,33 @@
+.fig{display:block;width:100%;height:100%;overflow:visible}
+.fig .sh{fill:#000;fill-opacity:.36}
+.fig .ol{fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round}
+.fig .lo,.fig .lm,.fig .ls{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.fig .ln{fill:none;stroke-width:1.6;stroke-linecap:round}
+.fig .th{fill:none;stroke-width:1.2;stroke:var(--ash)}
+.fig .o2,.fig .o2s{stroke-width:2;stroke-linejoin:round}
+.fig .v{fill:#0c0a12}
+.w .m,.w .o2{fill:var(--bone)}
+.w .s,.w .o2s{fill:var(--bone-shade)}
+.w .ol,.w .lo,.w .o2,.w .o2s{stroke:var(--ink)}
+.w .lm{stroke:var(--bone)}
+.w .ls{stroke:var(--bone-shade)}
+.w .k{fill:#2a2538}
+.w .ln{stroke:#2a2538}
+.w .a{fill:var(--wisp)}
+.d .m,.d .o2{fill:#4b4463}
+.d .s,.d .o2s{fill:#37304a}
+.d .ol,.d .lo,.d .o2,.d .o2s{stroke:#a9a0c6}
+.d .lm{stroke:#4b4463}
+.d .ls{stroke:#37304a}
+.d .k{fill:#191622}
+.d .ln{stroke:#191622}
+.d .a{fill:var(--ember)}
+.rune{display:block;width:100%;height:100%}
+.rune path,.rune circle{fill:currentColor}
+.rune .rl{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.rune.w{color:var(--wisp)}
+.rune.d{color:var(--ember)}
+.rune .rb{stroke-width:2.1}
+.fig .al{fill:none;stroke-width:2.2;stroke-linecap:round}
+.w .al{stroke:var(--wisp)}
+.d .al{stroke:var(--ember)}
