@@ -33,6 +33,7 @@ button{font:inherit;color:inherit}
 @font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(fonts/alegreya-sans-400.woff2) format("woff2")}
 @font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(fonts/alegreya-sans-700.woff2) format("woff2")}
 html{background:#12101a}
+button,input{touch-action:manipulation}
 .wrap{padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(3rem,calc(1.5rem + env(safe-area-inset-bottom))) max(1rem,env(safe-area-inset-left))}
 </style>
 </head>
@@ -47,6 +48,7 @@ html{background:#12101a}
 </style>
 <header class="mast">
   <h1>Creature Chess</h1>
+  <button type="button" class="btn" id="menu" hidden>Menu</button>
   <a href="#bestiary">What each creature does</a>
 </header>
 
@@ -167,6 +169,37 @@ html{background:#12101a}
 .seg button + button{border-left:1px solid #57506f}
 .seg button[aria-pressed="true"]{background:var(--stone-a);color:var(--bone);font-weight:700}
 </style>
+<style>
+.controls .wide{flex:1 1 100%;min-height:52px;font-size:1.15rem}
+.join{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:0;flex:1 1 100%}
+.join input{min-height:44px;width:10.5rem;padding:.5rem .7rem;border:1px solid #57506f;border-radius:3px;background:var(--stone-b);color:var(--bone);font:700 1.2rem/1 var(--body);font-variant-numeric:lining-nums;letter-spacing:.14em;text-transform:uppercase}
+.join input::placeholder{color:var(--ash);font-weight:400;letter-spacing:0;text-transform:none}
+.who{flex:1 1 100%;display:flex;align-items:center;gap:.55rem;margin:0;color:var(--ash)}
+.light{flex:none;width:.6rem;height:.6rem;border-radius:50%;background:var(--ash)}
+.light.on{background:var(--wisp);box-shadow:0 0 7px var(--wisp)}
+.light.off{background:var(--ember)}
+.code{flex:1 1 100%;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:0;color:var(--ash)}
+.code b{font:700 1.5rem/1 var(--body);font-variant-numeric:lining-nums;letter-spacing:.16em;color:var(--bone)}
+.btn.primary[aria-pressed="true"],.btn.primary[aria-pressed="true"]:hover{background:var(--stone-a);border-color:var(--candle);color:var(--bone)}
+</style>
+<section class="controls" id="home-controls" aria-label="Choose a game" hidden>
+  <button type="button" class="btn primary wide" id="go-cpu">Play the computer</button>
+  <button type="button" class="btn wide" id="go-friend">Play a friend</button>
+</section>
+<section class="controls" id="lobby-controls" aria-label="Play a friend" hidden>
+  <button type="button" class="btn primary wide" id="new-room">Start a game</button>
+  <form class="join" id="join-form" autocomplete="off">
+    <input id="join-code" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Game code" aria-label="Game code from your friend">
+    <button type="submit" class="btn" id="join">Join a game</button>
+  </form>
+</section>
+<section class="controls" id="room-controls" aria-label="Game with a friend" hidden>
+  <p class="who" aria-live="polite"><span class="light" id="light"></span><span id="line-text"></span></p>
+  <p class="code">Game code <b id="room-code"></b><button type="button" class="btn" id="invite">Send invite</button></p>
+  <button type="button" class="btn primary" id="ready" aria-pressed="false">Ready</button>
+  <button type="button" class="btn" id="resign">Resign</button>
+  <button type="button" class="btn" id="leave">Leave game</button>
+</section>
 <section class="controls" id="setup-controls" aria-label="Game setup">
   <button type="button" class="btn primary" id="start">Start game</button>
   <div class="seg" role="group" aria-label="Computer strength">
@@ -994,9 +1027,424 @@ html{background:#12101a}
 
 </script>
 <script>
+/* The record of a two-phone game: who sits where, each side's creatures, and the moves so far.
+   It is the whole truth of the game. The position is never sent or stored; it is rebuilt by replaying
+   the moves through the rules, so a record is only as good as its moves are legal.
+   Nothing in here touches the screen or the network, and nothing changes a record it is given:
+   every function hands back a new one (or the same one, untouched, when it refuses).
+
+     { v: 1, code, n,               n: which game this is under this code (a rematch is n + 1)
+       pale, dark,                  player ids; dark is null until a second player arrives
+       hosts: [pale's, dark's],     square -> creature, each on its own two rows
+       ready: [bool, bool],
+       sv: [count, count],          how many times each side has changed its setup; higher is newer
+       moves: [[from, to, kind, middle, promotion], ...],
+       end: null | { why: 'resign', by: 0 | 1 } }                                                    */
+(function (root) {
+  'use strict';
+  var E = root.Engine || (typeof require === 'function' ? require('./engine.js') : null);
+
+  var ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0 or 1: nothing to misread
+  var MAX_MOVES = 600;
+  var CODE_RE = new RegExp('^[' + ALPHABET + ']{6}$');
+  var PID_RE = /^[A-Za-z0-9]{8,32}$/;
+  var PROMOTE = { Q: 1, R: 1, B: 1, N: 1, CR: 1 };
+  var FIRST = E.start(null); // the plain starting position, for "what stands on this square at the start"
+
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function whole(x, lo, hi) { return typeof x === 'number' && isFinite(x) && Math.floor(x) === x && x >= lo && x <= hi; }
+
+  // ---------- codes ----------
+  function code(rnd) {
+    var out = '', n = ALPHABET.length, i;
+    if (!rnd && root.crypto && root.crypto.getRandomValues) {
+      var buf = new Uint32Array(6); root.crypto.getRandomValues(buf);
+      for (i = 0; i < 6; i++) out += ALPHABET.charAt(buf[i] % n);
+      return out;
+    }
+    rnd = rnd || Math.random;
+    for (i = 0; i < 6; i++) out += ALPHABET.charAt(Math.min(n - 1, Math.floor(rnd() * n)));
+    return out;
+  }
+  // What a person typed or pasted -> a code, or null. Takes "k7m-2qx", and a whole invite link.
+  function cleanCode(text) {
+    if (typeof text !== 'string') return null;
+    var link = /#g-([^\s#?&\/]*)/i.exec(text), raw = (link ? link[1] : text).toUpperCase(), out = '';
+    for (var i = 0; i < raw.length; i++) if (ALPHABET.indexOf(raw.charAt(i)) >= 0) out += raw.charAt(i);
+    return out.length === 6 ? out : null;
+  }
+
+  // ---------- making and reading ----------
+  function make(code, n, pale, dark, hosts, ready, sv, moves, end) {
+    return { v: 1, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end };
+  }
+  function copyHosts(h) { var o = {}; for (var k in h) if (own(h, k)) o[k] = h[k]; return o; }
+  function copy(r) {
+    return make(r.code, r.n, r.pale, r.dark, [copyHosts(r.hosts[0]), copyHosts(r.hosts[1])], [r.ready[0], r.ready[1]], [r.sv[0], r.sv[1]],
+      r.moves.map(function (m) { return [m[0], m[1], m[2], m[3], m[4]]; }), r.end ? { why: r.end.why, by: r.end.by } : null);
+  }
+  function create(code, pid) { return make(code, 1, pid, null, [{}, {}], [false, false], [0, 0], [], null); }
+  function seat(rec, pid) { return pid === rec.pale ? 0 : (pid === rec.dark ? 1 : -1); }
+  function claim(rec, pid) {
+    if (rec.dark !== null || pid === rec.pale || !PID_RE.test(String(pid))) return rec;
+    var out = copy(rec); out.dark = pid; return out;
+  }
+  function started(rec) { return !!rec.dark && rec.ready[0] === true && rec.ready[1] === true; }
+
+  // One side's picks, checked: its own two rows, a creature the piece there can hold, one of each. null if not.
+  function cleanHosts(side, hosts) {
+    if (!hosts || typeof hosts !== 'object' || Array.isArray(hosts)) return null;
+    var keys = Object.keys(hosts), out = {}, seen = {};
+    if (keys.length > 16) return null;
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], q = +k, h = hosts[k];
+      if (!/^\d{1,2}$/.test(k) || String(q) !== k) return null;
+      if (side === 0 ? q > 15 : (q < 48 || q > 63)) return null;
+      if (typeof h !== 'string' || !own(E.HOST_OF, h) || E.HOST_OF[h] !== FIRST.b[q].t || seen[h]) return null;
+      seen[h] = true; out[q] = h;
+    }
+    return out;
+  }
+  function setHosts(rec, side, hosts) {
+    if ((side !== 0 && side !== 1) || started(rec)) return rec;
+    var clean = cleanHosts(side, hosts);
+    if (!clean) return rec;
+    var out = copy(rec); out.hosts[side] = clean; out.ready[side] = false; out.sv[side]++; return out;
+  }
+  function setReady(rec, side, on) {
+    if ((side !== 0 && side !== 1) || started(rec)) return rec;
+    var out = copy(rec); out.ready[side] = !!on; out.sv[side]++; return out;
+  }
+
+  // ---------- replaying ----------
+  function find(legal, t) {
+    for (var i = 0; i < legal.length; i++) { var m = legal[i]; if (m.f === t[0] && m.t === t[1] && m.k === t[2] && m.m === t[3] && m.p === t[4]) return m; }
+    return null;
+  }
+  function boardOver(st, legal, seen, plies) {
+    if (!legal.length) return E.inCheck(st, st.turn) ? { type: 'mate', winner: 1 - st.turn } : { type: 'stalemate', winner: null };
+    if (st.half >= 100) return { type: 'fifty', winner: null };
+    if (seen >= 3) return { type: 'repeat', winner: null };
+    if (E.bare(st)) return { type: 'bare', winner: null };
+    if (plies >= MAX_MOVES) return { type: 'long', winner: null };
+    return null;
+  }
+  // -> { ok: false } if some move is not legal where it stands, else
+  //    { ok: true, state, states (one per move, plus the first), legal, over: null | { type, winner } }
+  function replay(rec) {
+    var all = {}, k, i;
+    for (k in rec.hosts[0]) if (own(rec.hosts[0], k)) all[k] = rec.hosts[0][k];
+    for (k in rec.hosts[1]) if (own(rec.hosts[1], k)) all[k] = rec.hosts[1][k];
+    var st = E.start(all), states = [st], legal = E.legalMoves(st), seen = {}, over = null;
+    seen[E.key(st)] = 1;
+    for (i = 0; i < rec.moves.length; i++) {
+      var m = over ? null : find(legal, rec.moves[i]);
+      if (!m) return { ok: false };
+      st = m.ns; states.push(st); legal = E.legalMoves(st);
+      k = E.key(st); seen[k] = (seen[k] || 0) + 1;
+      over = boardOver(st, legal, seen[k], i + 1);
+    }
+    if (rec.end) {
+      if (over) return { ok: false };
+      over = { type: 'resign', winner: 1 - rec.end.by };
+    }
+    return { ok: true, state: st, states: states, legal: legal, over: over };
+  }
+
+  // ---------- playing ----------
+  // move: one of the engine's moves, or the stored five values. null if the game is not on or the move is not legal.
+  function addMove(rec, move) {
+    if (!move || !started(rec)) return null;
+    var t = Array.isArray(move) ? move : [move.f, move.t, move.k, move.m === undefined ? -1 : move.m, move.p || null];
+    if (t.length !== 5) return null;
+    var now = replay(rec);
+    if (!now.ok || now.over) return null;
+    var m = find(now.legal, t);
+    if (!m) return null;
+    var out = copy(rec); out.moves.push([m.f, m.t, m.k, m.m, m.p]); return out;
+  }
+  function resign(rec, side) {
+    if ((side !== 0 && side !== 1) || !started(rec)) return rec;
+    var now = replay(rec);
+    if (!now.ok || now.over) return rec;
+    var out = copy(rec); out.end = { why: 'resign', by: side }; return out;
+  }
+  // The next game under the same code: sides swap, and each player keeps their own army on their new side.
+  function rematch(rec) {
+    var now = replay(rec);
+    if (!now.ok || !now.over) return rec;
+    function mirror(h) { var o = {}; for (var k in h) if (own(h, k)) o[+k ^ 56] = h[k]; return o; }
+    return make(rec.code, rec.n + 1, rec.dark, rec.pale, [mirror(rec.hosts[1]), mirror(rec.hosts[0])], [false, false], [0, 0], [], null);
+  }
+
+  // ---------- trusting nothing ----------
+  // Anything at all -> a clean record holding only the known parts, or null if it is not a record whose moves replay.
+  function normal(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    if (o.v !== 1 || typeof o.code !== 'string' || !CODE_RE.test(o.code) || !whole(o.n, 1, 1e6)) return null;
+    if (typeof o.pale !== 'string' || !PID_RE.test(o.pale)) return null;
+    if (o.dark !== null && (typeof o.dark !== 'string' || !PID_RE.test(o.dark) || o.dark === o.pale)) return null;
+    if (!Array.isArray(o.hosts) || o.hosts.length !== 2) return null;
+    var h0 = cleanHosts(0, o.hosts[0]), h1 = cleanHosts(1, o.hosts[1]);
+    if (!h0 || !h1) return null;
+    if (!Array.isArray(o.ready) || o.ready.length !== 2 || typeof o.ready[0] !== 'boolean' || typeof o.ready[1] !== 'boolean') return null;
+    if (!Array.isArray(o.sv) || o.sv.length !== 2 || !whole(o.sv[0], 0, 1e9) || !whole(o.sv[1], 0, 1e9)) return null;
+    if (!Array.isArray(o.moves) || o.moves.length > MAX_MOVES) return null;
+    var moves = [], i, m;
+    for (i = 0; i < o.moves.length; i++) {
+      m = o.moves[i];
+      if (!Array.isArray(m) || m.length !== 5 || !whole(m[0], 0, 63) || !whole(m[1], 0, 63) || !whole(m[2], 0, 9) || !whole(m[3], -1, 63)) return null;
+      if (m[4] !== null && (typeof m[4] !== 'string' || !own(PROMOTE, m[4]))) return null;
+      moves.push([m[0], m[1], m[2], m[3], m[4]]);
+    }
+    var end = null;
+    if (o.end !== null) {
+      if (!o.end || typeof o.end !== 'object' || o.end.why !== 'resign' || (o.end.by !== 0 && o.end.by !== 1)) return null;
+      end = { why: 'resign', by: o.end.by };
+    }
+    var rec = make(o.code, o.n, o.pale, o.dark, [h0, h1], [o.ready[0], o.ready[1]], [o.sv[0], o.sv[1]], moves, end);
+    if ((moves.length || end) && !started(rec)) return null;
+    return replay(rec).ok ? rec : null;
+  }
+  function valid(o) { return normal(o) !== null; }
+  function same(a, b) {
+    if (!a || !b) return a === b;
+    try { return JSON.stringify(copy(a)) === JSON.stringify(copy(b)); } catch (e) { return false; }
+  }
+
+  // ---------- settling two copies ----------
+  // Both phones run this on the same two copies and must get the same answer, so every choice below is
+  // made from the copies alone, never from which one is "mine".
+  function newer(a, b, side) {
+    if (a.sv[side] !== b.sv[side]) return a.sv[side] > b.sv[side] ? a : b;
+    return JSON.stringify([a.hosts[side], a.ready[side]]) <= JSON.stringify([b.hosts[side], b.ready[side]]) ? a : b;
+  }
+  function merge(mine, theirs) {
+    var a = normal(mine), b = normal(theirs);
+    if (!b) return a;
+    if (!a) return b;
+    if (a.code !== b.code) return a;                      // some other game: not ours to take
+    if (a.n !== b.n) return a.n > b.n ? a : b;            // a rematch replaces the game before it
+    var ap = a.moves.length > 0 || !!a.end, bp = b.moves.length > 0 || !!b.end;
+    if (ap || bp) {
+      // Once a move is made the game is whole: one copy wins outright, the one that is further along.
+      if (!a.end !== !b.end) return a.end ? a : b;        // a resignation stands
+      if (a.moves.length !== b.moves.length) return a.moves.length > b.moves.length ? a : b;
+      return JSON.stringify(a) <= JSON.stringify(b) ? a : b;
+    }
+    // Both still setting up.
+    if (a.pale !== b.pale) return a.pale < b.pale ? a : b; // two games begun under one code: keep one, whole
+    var s0 = newer(a, b, 0), s1, dark;
+    if (a.dark && b.dark && a.dark !== b.dark) { s1 = a.dark < b.dark ? a : b; dark = s1.dark; } // two claims: the smaller id keeps the seat and its setup
+    else { s1 = newer(a, b, 1); dark = a.dark || b.dark; }
+    return make(a.code, a.n, a.pale, dark, [s0.hosts[0], s1.hosts[1]], [s0.ready[0], s1.ready[1]], [s0.sv[0], s1.sv[1]], [], null);
+  }
+
+  var Record = {
+    ALPHABET: ALPHABET, MAX_MOVES: MAX_MOVES, code: code, cleanCode: cleanCode,
+    create: create, seat: seat, claim: claim, setHosts: setHosts, setReady: setReady, started: started,
+    replay: replay, addMove: addMove, resign: resign, rematch: rematch,
+    valid: valid, same: same, merge: merge
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Record;
+  root.Record = Record;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
+/* The link between two phones. Each phone connects to several public message relays at once and uses
+   whichever answer. A game's record is sent whole and left on each relay as its kept message, so a phone
+   that arrives or comes back later is handed the latest copy at once. Nothing here knows the rules:
+   what arrives is handed to the game, which decides what a received copy is worth (Record.merge).
+
+     var net = Net.create({ mqtt, relays, prefix?, heartbeatMs?, awayMs?, settleMs?, retryMs?, probeMs? })
+     net.join(code, playerId, { onRecord(object), onHere([playerId, ...]), onStatus({ up, total }) })
+     net.send(record)   call it whenever this phone's record changes, including when it takes a received one
+     net.wake()         call it when the app comes back to the front
+     net.leave()
+
+   This is the only file that speaks to the relays; swapping them for something else means replacing it. */
+(function (root) {
+  'use strict';
+  var PID_RE = /^[A-Za-z0-9]{8,32}$/;
+  var MAX_BYTES = 65536;   // a record of 600 moves is about 12,000; anything far beyond is not ours
+  var MAX_HEARD = 24;      // how many others we keep track of on one game's line
+
+  function create(opt) {
+    var lib = opt.mqtt, relays = opt.relays || [];
+    var prefix = opt.prefix || 'creaturechess/1/';
+    var heartbeatMs = opt.heartbeatMs || 15000, awayMs = opt.awayMs || 40000;
+    var settleMs = opt.settleMs === undefined ? 700 : opt.settleMs, retryMs = opt.retryMs || 3000, probeMs = opt.probeMs || 2500;
+    var room = null;       // the game we are joined to; every callback checks it is still the same one
+
+    function tellStatus(r) {
+      var up = 0;
+      r.links.forEach(function (l) { if (l.up) up++; });
+      if (up === r.upCount) return;
+      r.upCount = up;
+      if (r.on.onStatus) r.on.onStatus({ up: up, total: r.links.length });
+    }
+    // Who else is on the line: anyone heard through any relay recently enough.
+    function tellHere(r) {
+      var now = Date.now(), list = [], who, i, alive;
+      for (who in r.heard) {
+        alive = false;
+        for (i in r.heard[who]) { if (now - r.heard[who][i] <= awayMs) alive = true; else delete r.heard[who][i]; }
+        if (alive) list.push(who); else delete r.heard[who];
+      }
+      list.sort();
+      if (list.join(' ') === r.hereKey) return;
+      r.hereKey = list.join(' ');
+      if (r.on.onHere) r.on.onHere(list);
+    }
+    function say(r, word, only) {
+      r.links.forEach(function (l) { if (l.up && (!only || only === l)) { try { l.client.publish(r.hereTopic + r.pid, word); } catch (e) {} } });
+    }
+    // Put our record on one relay, unless that relay is known to hold it already.
+    function push(r, link) {
+      clearTimeout(link.heal); link.heal = null;
+      if (room !== r || !r.sent || !link.up || link.seen === r.sent) return;
+      try { link.client.publish(r.recTopic, r.sent, { qos: 1, retain: true }); link.seen = r.sent; } catch (e) {}
+    }
+    function pushSoon(r, link) { if (!link.heal) link.heal = setTimeout(function () { push(r, link); }, settleMs); }
+
+    function hear(r, link, index, topic, payload) {
+      var text;
+      if (topic === r.recTopic) {
+        text = payload && payload.length <= MAX_BYTES ? payload.toString() : '';
+        link.seen = text;
+        if (text === r.sent) return;                       // our own, come back round
+        if (text && text !== r.given) {
+          var obj = null;
+          try { obj = JSON.parse(text); } catch (e) {}
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            r.given = text;
+            if (r.on.onRecord) r.on.onRecord(obj);         // the game may call send() right here if it takes this one
+            if (room !== r) return;
+          }
+        }
+        // The relay now holds something that is not our record. If ours is still different, put it back,
+        // but only once for each thing we find there: two phones that disagree must not shout for ever.
+        if (r.sent && link.seen !== r.sent && !link.over[text] && link.overCount < 8) {
+          link.over[text] = true; link.overCount++;
+          pushSoon(r, link);
+        }
+        return;
+      }
+      if (topic.indexOf(r.hereTopic) !== 0 || !payload || payload.length > 8) return;
+      var who = topic.slice(r.hereTopic.length), word = payload.toString();
+      if (who === r.pid || !PID_RE.test(who)) return;
+      if (word === 'gone') { if (r.heard[who]) delete r.heard[who][index]; }
+      else if (word === 'hi' || word === 'here') {
+        if (!r.heard[who]) { if (Object.keys(r.heard).length >= MAX_HEARD) return; r.heard[who] = {}; }
+        r.heard[who][index] = Date.now();
+        if (word === 'hi') { say(r, 'here', link); if (r.sent && link.seen !== r.sent) pushSoon(r, link); } // greet a newcomer, and make sure the record is there for it
+      } else return;
+      tellHere(r);
+    }
+
+    function open(r, url, index) {
+      var link = { client: null, up: false, seen: null, over: {}, overCount: 0, heal: null, probe: null };
+      try {
+        link.client = lib.connect(url, {
+          clientId: 'cc' + r.pid.slice(0, 12) + Math.random().toString(36).slice(2, 10),
+          protocolVersion: 4, clean: true, keepalive: 30, connectTimeout: 10000, reconnectPeriod: retryMs,
+          resubscribe: false, queueQoSZero: false,
+          will: { topic: r.hereTopic + r.pid, payload: 'gone', qos: 0, retain: false }
+        });
+      } catch (e) { return link; }
+      link.client.on('connect', function () {
+        if (room !== r) return;
+        link.up = true; link.seen = null; link.over = {}; link.overCount = 0;
+        try {
+          link.client.subscribe([r.recTopic, r.hereTopic + '+'], { qos: 1 });
+          link.client.publish(r.hereTopic + r.pid, 'hi');
+        } catch (e) {}
+        // Give the relay a moment to hand over what it holds before deciding whether it needs our copy.
+        clearTimeout(link.heal); link.heal = setTimeout(function () { push(r, link); }, settleMs);
+        tellStatus(r);
+      });
+      link.client.on('close', function () {
+        if (room !== r) return;
+        link.up = false; clearTimeout(link.heal); link.heal = null;
+        tellStatus(r);
+      });
+      link.client.on('error', function () {});   // a relay that cannot be reached is ordinary; 'close' follows and it is tried again
+      link.client.on('message', function (topic, payload) { if (room === r) hear(r, link, index, topic, payload); });
+      return link;
+    }
+
+    function join(code, pid, on) {
+      leave();
+      var r = room = {
+        pid: pid, on: on || {}, recTopic: prefix + code + '/rec', hereTopic: prefix + code + '/here/',
+        links: [], sent: null, given: null, heard: {}, hereKey: '', upCount: -1, beat: null, sweep: null
+      };
+      relays.forEach(function (url, i) { r.links.push(open(r, url, i)); });
+      r.beat = setInterval(function () { say(r, 'here'); }, heartbeatMs);
+      r.sweep = setInterval(function () { tellHere(r); }, Math.max(200, Math.floor(awayMs / 4)));
+      tellStatus(r);
+    }
+
+    function send(rec) {
+      var r = room;
+      if (!r) return;
+      var text = JSON.stringify(rec);
+      if (text !== r.sent) r.links.forEach(function (l) { l.over = {}; l.overCount = 0; });
+      r.sent = text;
+      r.links.forEach(function (l) { push(r, l); });
+    }
+
+    // Back from the background: a connection can look open and be dead. Ask each one for a sign of life
+    // and replace the ones that give none; try the ones that are down straight away.
+    function wake() {
+      var r = room;
+      if (!r) return;
+      r.links.forEach(function (link) {
+        if (!link.client) return;
+        if (!link.up) { try { link.client.reconnect(); } catch (e) {} return; }
+        if (link.probe) return;
+        var alive = false;
+        try { link.client.publish(r.hereTopic + r.pid, 'hi', { qos: 1 }, function (err) { if (!err) alive = true; }); } catch (e) {}
+        link.probe = setTimeout(function () {
+          link.probe = null;
+          if (room !== r || alive) return;
+          try { link.client.end(true, {}, function () { if (room === r) link.client.reconnect(); }); } catch (e) {}
+        }, probeMs);
+      });
+    }
+
+    function leave() {
+      var r = room;
+      if (!r) return;
+      room = null;
+      clearInterval(r.beat); clearInterval(r.sweep);
+      r.links.forEach(function (link) {
+        clearTimeout(link.heal); clearTimeout(link.probe);
+        if (!link.client) return;
+        var c = link.client;
+        if (!link.up) { try { c.end(true); } catch (e) {} return; }
+        try { c.publish(r.hereTopic + r.pid, 'gone'); } catch (e) {}
+        // Close politely so the goodbye gets out, but do not wait on a connection that never answers.
+        var hard = setTimeout(function () { try { c.end(true); } catch (e) {} }, 1500);
+        if (hard.unref) hard.unref();
+        try { c.end(false, {}, function () { clearTimeout(hard); }); } catch (e) { clearTimeout(hard); }
+      });
+    }
+
+    return { join: join, send: send, wake: wake, leave: leave };
+  }
+
+  var Net = { create: create };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Net;
+  root.Net = Net;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this));
+
+</script>
+<script>
 (function () {
 'use strict';
-var TARGET = 'app', BUILD = 1796657570;
+var TARGET = 'app', BUILD = 1796660686;
 /* Creature Chess: the screen. This file: small helpers and the words. */
 var E = Engine, P = Pieces;
 function $(id) { return document.getElementById(id); }
@@ -1049,20 +1497,46 @@ function cycleHost(hosts, state, q) {
   return next;
 }
 
-// The color this device plays: 0 pale, 1 dark. Every "your" and "their" on the screen goes through whose().
+// The color this device plays: 0 pale, 1 dark, -1 when it is only watching.
+// Every "your" and "their" on the screen goes through whose().
 var me = 0;
-function whose(c, capital) { return c === me ? (capital ? 'Your ' : 'your ') : (capital ? 'Their ' : 'their '); }
+function whose(c, capital) {
+  var w = me < 0 ? (c === 0 ? 'the pale ' : 'the dark ') : (c === me ? 'your ' : 'their ');
+  return capital ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+}
+
+// Kept on this phone between visits. Never throws: where storage is refused, everything still works until the app is closed.
+var store = (function () {
+  var ok = false;
+  try { window.localStorage.setItem('cc.try', '1'); window.localStorage.removeItem('cc.try'); ok = true; } catch (e) {}
+  return {
+    ok: ok,
+    get: function (key, fallback) {
+      try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+    },
+    set: function (key, value) {
+      try {
+        if (value === null || value === undefined) window.localStorage.removeItem(key); else window.localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) { return false; }
+    }
+  };
+})();
 
 /* The board: squares, pieces, marks, effects, the promotion picker and the end-of-game banner.
    It draws what it is given and reports taps. It knows nothing about turns or opponents. */
 var Board = (function () {
-  var boardEl = $('board'), sqEls = [], markEls = [], pcsEl, fxEl, promoEl, overEl, pcMap = {}, drawn = null;
+  var boardEl = $('board'), sqEls = [], markEls = [], sqsEl, marksEl, pcsEl, fxEl, promoEl, overEl, pcMap = {}, drawn = null;
+  var flip = false, overKey = '';
 
-  function place(node, q) { node.style.setProperty('--x', q & 7); node.style.setProperty('--y', 7 - (q >> 3)); }
+  function place(node, q) {
+    var f = q & 7, r = q >> 3;
+    node.style.setProperty('--x', flip ? 7 - f : f); node.style.setProperty('--y', flip ? r : 7 - r);
+  }
 
   // onTap(square) is called for every tap on the board.
   function build(onTap) {
-    var sqs = el('div', 'sqs'), marks = el('div', 'marks');
+    var sqs = sqsEl = el('div', 'sqs'), marks = marksEl = el('div', 'marks');
     for (var r = 7; r >= 0; r--) for (var f = 0; f < 8; f++) {
       var q = r * 8 + f, b = el('button', 'sq ' + ((r + f) % 2 ? 'l' : 'dk'));
       b.type = 'button'; b.id = 'sq-' + sqName(q); b.setAttribute('data-sq', q);
@@ -1080,6 +1554,21 @@ var Board = (function () {
     });
   }
 
+  // Which army is at the bottom: false the pale one, true the dark one.
+  function orient(dark) {
+    dark = !!dark;
+    if (dark === flip) return;
+    flip = dark;
+    for (var row = 0; row < 8; row++) for (var col = 0; col < 8; col++) {
+      var q = flip ? row * 8 + (7 - col) : (7 - row) * 8 + col;
+      sqsEl.appendChild(sqEls[q]); marksEl.appendChild(markEls[q]);
+    }
+    Object.keys(pcMap).forEach(function (id) {
+      var rec = pcMap[id];
+      rec.el.style.transition = 'none'; place(rec.el, rec.q); void rec.el.offsetWidth; rec.el.style.transition = '';
+    });
+  }
+
   function draw(s) {
     var seen = {}, q, p;
     drawn = s;
@@ -1092,7 +1581,7 @@ var Board = (function () {
       var rec = pcMap[p.id], stuck = E.frozen(s, q), side = p.c ? 'd' : 'w', art = risen ? 'LI' : p.t;
       var sig = side + art + (asleep ? p.h : '') + (stuck ? '!' : '');
       if (!rec) {
-        rec = pcMap[p.id] = { el: el('div', 'pc'), sig: '' };
+        rec = pcMap[p.id] = { el: el('div', 'pc'), sig: '', q: q };
         rec.el.style.transition = 'none'; place(rec.el, q);
         pcsEl.appendChild(rec.el);
         void rec.el.offsetWidth; rec.el.style.transition = '';
@@ -1102,7 +1591,7 @@ var Board = (function () {
         rec.el.innerHTML = P.svg(art, side) + (asleep ? '<span class="badge">' + P.rune(p.h, side) + '</span>' : '') + (stuck ? WEB : '');
         rec.sig = sig;
       }
-      place(rec.el, q);
+      rec.q = q; place(rec.el, q);
     }
     Object.keys(pcMap).forEach(function (id) {
       if (seen[id]) return;
@@ -1112,7 +1601,7 @@ var Board = (function () {
     });
   }
 
-  // v: { S, phase: 'setup'|'play'|'over', sel, sprint, last, legal }
+  // v: { S, phase: 'setup'|'play'|'over', sel, sprint, last, legal, canMove }
   function paint(v) {
     var q, i, m;
     for (q = 0; q < 64; q++) { sqEls[q].classList.remove('sel', 'last', 'chk'); markEls[q].className = 'mark'; }
@@ -1124,7 +1613,7 @@ var Board = (function () {
       for (i = 0; i < v.sprint.moves.length; i++) { q = v.sprint.moves[i].t; markEls[q].classList.add(!v.sprint.view.b[q] ? 'go' : (E.isStone(v.sprint.view.b[q]) ? 'hit' : 'eat')); }
     } else if (v.sel >= 0) {
       sqEls[v.sel].classList.add('sel');
-      if (v.phase === 'play') for (i = 0; i < v.legal.length; i++) {
+      if (v.canMove) for (i = 0; i < v.legal.length; i++) {
         m = v.legal[i];
         if (m.f !== v.sel) continue;
         q = m.k === E.SPRINT ? m.m : m.t;
@@ -1175,7 +1664,10 @@ var Board = (function () {
 
   // The end-of-game banner. buttons: [{ id, label, primary, fn }]. A falsy text takes it away.
   function over(text, buttons) {
-    if (!text) { overEl.hidden = true; return; }
+    if (!text) { overEl.hidden = true; overKey = ''; return; }
+    var key = text + '|' + buttons.map(function (b) { return b.id; }).join(',');
+    if (key === overKey) return; // already showing exactly this: leave the buttons alone, someone may be tapping one
+    overKey = key;
     overEl.innerHTML = '';
     var h = el('h2'); h.textContent = text; overEl.appendChild(h);
     var row = el('div', 'row');
@@ -1186,7 +1678,7 @@ var Board = (function () {
     overEl.appendChild(row); overEl.hidden = false;
   }
 
-  return { build: build, draw: draw, paint: paint, effects: effects, promo: promo, promoOpen: promoOpen, promoHide: promoHide, over: over };
+  return { build: build, orient: orient, draw: draw, paint: paint, effects: effects, promo: promo, promoOpen: promoOpen, promoHide: promoHide, over: over };
 })();
 
 /* The hand: the position on the table, picking a piece, the Crawler's two jumps, promotion, and playing a
@@ -1204,13 +1696,20 @@ var game = null;
 var phase = 'setup';   // setup | play | over
 var S = null, legal = [];
 var sel = -1, sprint = null, lastMove = null, note = '', busy = false;
+var epoch = 0;         // goes up whenever a game puts a whole new position on the table; a move in flight from before is dropped
+
+// Show these rows of buttons and hide every other one.
+function only() {
+  var keep = {}, rows = document.querySelectorAll('.controls'), i;
+  for (i = 0; i < arguments.length; i++) keep[arguments[i]] = true;
+  for (i = 0; i < rows.length; i++) rows[i].hidden = !keep[rows[i].id];
+}
 
 function refresh() {
   game.chrome();
   turnEl.textContent = game.turnText();
-  if (!note) note = game.hint();
-  loreEl.innerHTML = note;
-  Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal });
+  loreEl.innerHTML = note || game.hint();
+  Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal, canMove: phase === 'play' && !!S && S.turn === me });
 }
 
 function describe(p, q) {
@@ -1243,9 +1742,9 @@ function tell(log, moverColor) {
 
 function onSquare(q) {
   if (phase === 'setup') return game.setupTap(q);
-  if (phase !== 'play' || busy || S.turn !== me || Board.promoOpen()) return;
+  if (phase !== 'play' || busy || Board.promoOpen()) return;
   if (sprint) return sprintTap(q);
-  if (sel >= 0) {
+  if (sel >= 0 && S.turn === me) {
     var opts = legal.filter(function (m) { return m.f === sel && (m.k === E.SPRINT ? m.m : m.t) === q; });
     if (opts.length) return choose(opts, q);
   }
@@ -1274,15 +1773,16 @@ function sprintTap(q) {
 
 // Play move m on the table, whoever chose it.
 function commit(m, firstJumpShown) {
-  var prev = S, mover = S.turn, log = [], ns = E.make(S, m, log);
+  var prev = S, mover = S.turn, log = [], ns = E.make(S, m, log), now = epoch, owner = game;
   busy = true; sel = -1; sprint = null;
   function land() {
+    if (now !== epoch) return;
     S = ns; lastMove = { f: m.f, t: m.t };
-    game.landed(m);
+    owner.landed(m);
     Board.draw(S); Board.effects(log, mover);
     note = tell(log, mover);
     refresh();
-    setTimeout(game.after, 280);
+    setTimeout(function () { if (now === epoch) owner.after(); }, 280);
   }
   if (m.k === E.SPRINT && !firstJumpShown) {
     Board.draw(E.make(prev, { f: m.f, t: m.m, k: E.NORMAL, m: -1, p: null }));
@@ -1298,13 +1798,13 @@ var Cpu = (function () {
   var hosts = defaultHosts(); // square -> creature, both armies
   var level = 'normal';
   var hist = [], counts = {}, result = '';
+  var moves = [], tracked = true; // the moves that led from the start to here; not tracked for a position put there by a test
   var thinking = false, rising = false, askToken = 0;
+  var kept = null;                // the game as last saved, so it can be picked up again
 
   // ---------- what the hand asks ----------
   function chrome() {
-    var playing = phase !== 'setup';
-    $('setup-controls').hidden = playing;
-    $('play-controls').hidden = !playing;
+    only(phase !== 'setup' ? 'play-controls' : 'setup-controls');
     $('undo').disabled = hist.length < 2;
     Board.over(phase === 'over' ? result : '', BANNER);
   }
@@ -1316,17 +1816,23 @@ var Cpu = (function () {
     return E.inCheck(S, 0) ? 'Check. Your move.' : 'Your move.';
   }
   function hint() { return phase === 'setup' ? HINT_SETUP : (phase === 'play' ? HINT_PLAY : ''); }
-  function landed() { hist.push(S); }
+  function landed(m) { hist.push(S); moves.push([m.f, m.t, m.k, m.m, m.p]); save(); }
 
-  // Drop whatever the computer or a rising Lich was about to do.
-  function halt() { askToken++; thinking = false; busy = false; rising = false; }
+  // Drop whatever was about to happen: a move in flight, the computer's answer, a rising Lich.
+  function halt() { epoch++; askToken++; thinking = false; busy = false; rising = false; }
+
+  // Remember the game as its creatures and its moves; the app also keeps that on the phone.
+  function save() {
+    kept = { hosts: hosts, level: level, on: tracked && phase !== 'setup', moves: tracked && phase !== 'setup' ? moves.slice() : [] };
+    if (TARGET === 'app') store.set('cc.cpu', kept);
+  }
 
   // ---------- setup ----------
   function showSetup() {
     halt();
-    phase = 'setup'; S = E.start(hosts); hist = []; legal = []; counts = {};
+    phase = 'setup'; S = E.start(hosts); hist = []; moves = []; tracked = true; legal = []; counts = {};
     sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
-    Board.draw(S); refresh();
+    Board.draw(S); refresh(); save();
   }
   function setupTap(q) {
     var p = S.b[q];
@@ -1336,23 +1842,23 @@ var Cpu = (function () {
     if (next === undefined) { note = ''; refresh(); return; }
     S = E.start(hosts); Board.draw(S);
     note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
-    refresh();
+    refresh(); save();
   }
   function mirrorHosts() {
     var out = {};
     Object.keys(hosts).forEach(function (k) { if (+k < 32) { out[k] = hosts[k]; out[+k ^ 56] = hosts[k]; } });
     hosts = out; S = E.start(hosts); sel = -1; Board.draw(S);
-    note = 'The computer now has the same creatures as you, in the same places.'; refresh();
+    note = 'The computer now has the same creatures as you, in the same places.'; refresh(); save();
   }
   function clearHosts() {
     hosts = {}; S = E.start(hosts); sel = -1; Board.draw(S);
-    note = 'All creatures taken out. This is plain chess until you add some.'; refresh();
+    note = 'All creatures taken out. This is plain chess until you add some.'; refresh(); save();
   }
   function startGame() {
     halt();
-    phase = 'play'; S = E.start(hosts); hist = [S]; counts = {}; counts[E.key(S)] = 1;
+    phase = 'play'; S = E.start(hosts); hist = [S]; moves = []; tracked = true; counts = {}; counts[E.key(S)] = 1;
     legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; note = ''; result = '';
-    Board.draw(S); refresh();
+    Board.draw(S); refresh(); save();
   }
 
   // ---------- after every move ----------
@@ -1428,10 +1934,10 @@ var Cpu = (function () {
       if (hist.length > 1 && only.length === 1 && only[0].k === E.LICH) { hist.pop(); continue; }
       break;
     }
-    S = hist[hist.length - 1]; phase = 'play'; result = '';
+    S = hist[hist.length - 1]; moves.length = Math.min(moves.length, hist.length - 1); phase = 'play'; result = '';
     counts = {}; hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
     legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; Board.promoHide();
-    note = 'Move taken back.'; Board.draw(S); refresh();
+    note = 'Move taken back.'; Board.draw(S); refresh(); save();
   }
 
   function setLevel(l) {
@@ -1448,39 +1954,440 @@ var Cpu = (function () {
     $('undo').addEventListener('click', takeBack);
     $('newgame').addEventListener('click', showSetup);
     var bs = document.querySelectorAll('[data-level]');
-    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { setLevel(this.getAttribute('data-level')); });
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { setLevel(this.getAttribute('data-level')); save(); });
   }
-  // saved: what snapshot() returned earlier, or {} for a fresh start.
+  // Replays a saved move list from the start. null if it no longer fits the rules (an older version's game).
+  function rebuild(list) {
+    var st = E.start(hosts), out = [st], i, j, legalNow, found;
+    for (i = 0; i < list.length; i++) {
+      legalNow = E.legalMoves(st); found = null;
+      for (j = 0; j < legalNow.length; j++) if (legalNow[j].f === list[i][0] && legalNow[j].t === list[i][1] && legalNow[j].k === list[i][2] && legalNow[j].m === list[i][3] && legalNow[j].p === list[i][4]) found = legalNow[j];
+      if (!found) return null;
+      st = found.ns; out.push(st);
+    }
+    return out;
+  }
+  // Take the table. saved: a game kept by save(), or what snapshot() returned on the Claude page; nothing means the last game, or a fresh setup.
   function open(saved) {
-    me = 0;
-    if (saved.hosts) hosts = saved.hosts;
-    setLevel(saved.level || 'normal');
-    if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) {
-      hist = saved.hist.map(E.fix); S = hist[hist.length - 1]; phase = 'play'; // fix() also brings a game saved by an older version up to date
-      hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
-      counts[E.key(S)]--; // afterMove counts the current position again
-      Board.draw(S); afterMove();
-    } else showSetup();
+    saved = saved || kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null) || {};
+    halt(); me = 0; Board.orient(false);
+    hosts = saved.hosts && typeof saved.hosts === 'object' ? saved.hosts : hosts;
+    setLevel(saved.level || level);
+    var back = null;
+    if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) { back = saved.hist.map(E.fix); moves = []; tracked = false; } // fix() also brings a game saved by an older version up to date
+    else if (saved.on && Array.isArray(saved.moves)) { back = rebuild(saved.moves); if (back) { moves = saved.moves.slice(); tracked = true; } }
+    if (!back) return showSetup();
+    hist = back; S = hist[hist.length - 1]; phase = 'play'; result = ''; counts = {};
+    hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
+    counts[E.key(S)]--; // afterMove counts the current position again
+    sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
+    Board.draw(S); afterMove();
   }
+  // Leave the table; the game stays as it was last saved.
+  function close() { halt(); pending = null; clearTimeout(watchdog); }
+  function going() { var k = kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null); return !!k && !!k.on; }
   function snapshot() { return { mode: phase, hosts: hosts, level: level, hist: hist.slice(-80) }; }
   // For testing: put any position on the table and play from it.
   function load(state) {
-    halt(); phase = 'play'; S = E.fix(state); hist = [S]; counts = {};
+    halt(); phase = 'play'; S = E.fix(state); hist = [S]; moves = []; tracked = false; counts = {};
     sel = -1; sprint = null; lastMove = null; note = ''; result = ''; Board.draw(S); afterMove();
   }
 
   return { setupTap: setupTap, landed: landed, after: afterMove, turnText: turnText, hint: hint, chrome: chrome,
-           wire: wire, open: open, snapshot: snapshot, load: load };
+           wire: wire, open: open, close: close, going: going, snapshot: snapshot, load: load };
+})();
+
+/* Playing a friend, each on your own phone. The game is one record (record.js) that both phones hold, and
+   the link (net.js) carries it between them. This file is the table: it keeps the board in step with the
+   record, and turns taps into changes to the record. Whatever arrives from outside goes through
+   Record.merge before it is believed, and never reaches the page as markup. */
+var Friend = (function () {
+  var PUBLIC = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
+  var relayList = null;                  // set by tests; otherwise the public relays above
+  var pid = null, net = null, loading = null;
+  var at = false;                        // whether this game has the table right now
+  var view = 'lobby';                    // lobby: start or join | room: at a game's table
+  var code = null, rec = null, read = false; // the game this phone is in: kept while the page lives, and on the phone
+  var shown = [], shownN = 0;            // the moves of the record that are on the board, and of which game
+  var here = [], up = -1, failed = false, rising = false, result = '', armed = null, lastArmy = null;
+  var lost = false;                      // a move made on this phone could not be written into the record
+
+  function fullArmy() { return { 12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI' }; }
+  function mirror(h) { var o = {}; for (var k in h) o[+k ^ 56] = h[k]; return o; }
+  function myId() {
+    if (pid) return pid;
+    pid = store.get('cc.pid', null);
+    if (typeof pid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(pid)) { pid = Record.code() + Record.code(); store.set('cc.pid', pid); }
+    return pid;
+  }
+  // The creatures this phone played with last time, written for the pale side; all of them the first time.
+  function army() {
+    var a = lastArmy || store.get('cc.army', null) || fullArmy();
+    var probe = Record.setHosts(Record.create('AAAAAA', myId()), 0, a);
+    return probe.sv[0] === 1 ? probe.hosts[0] : fullArmy();
+  }
+  function recall() {
+    if (read) return;
+    read = true;
+    var s = store.get('cc.room', null);
+    if (!s || typeof s !== 'object' || typeof s.code !== 'string' || Record.cleanCode(s.code) !== s.code) return;
+    code = s.code; rec = Record.merge(null, s.rec);
+    if (rec && rec.code !== code) rec = null;
+  }
+  function keep() { store.set('cc.room', code ? { code: code, rec: rec } : null); }
+  function setHash(c) { try { history.replaceState(null, '', location.pathname + location.search + (c ? '#g-' + c : '')); } catch (e) {} }
+
+  // ---------- the link ----------
+  function usable(list) { return Array.isArray(list) && list.length && list.every(function (u) { return typeof u === 'string' && /^wss?:\/\//.test(u); }) ? list : null; }
+  // The library that talks to the relays is fetched the first time it is needed.
+  function library(done) {
+    if (window.mqtt) return done(true);
+    if (loading) { loading.push(done); return; }
+    loading = [done];
+    var s = document.createElement('script');
+    function finish(ok) { var list = loading; loading = null; if (!ok && s.parentNode) s.parentNode.removeChild(s); list.forEach(function (f) { f(ok); }); }
+    s.src = 'mqtt.min.js'; s.onload = function () { finish(!!window.mqtt); }; s.onerror = function () { finish(false); };
+    document.head.appendChild(s);
+  }
+  function connect() {
+    var c = code;
+    failed = false; up = -1; here = [];
+    library(function (ok) {
+      if (!at || view !== 'room' || code !== c) return;
+      if (!ok) { failed = true; refresh(); return; }
+      if (!net) net = Net.create({ mqtt: window.mqtt, relays: relayList || usable(store.get('cc.relays', null)) || PUBLIC });
+      net.join(c, myId(), {
+        onRecord: onRecord,
+        onHere: function (list) { here = list; if (at) refresh(); },
+        onStatus: function (s) { up = s.up; if (at) refresh(); }
+      });
+      if (rec && Record.seat(rec, myId()) >= 0) net.send(rec);
+    });
+  }
+  // A copy of the record has arrived. Take whatever of it is further along than ours.
+  function onRecord(obj) {
+    var merged = Record.merge(rec, obj), id = myId();
+    if (!merged || merged.code !== code) return;
+    if (Record.seat(merged, id) < 0 && merged.dark === null) merged = Record.setHosts(Record.claim(merged, id), 1, mirror(army())); // the second seat is free: sit down, with this phone's usual army
+    if (Record.same(merged, rec)) return;
+    rec = merged; keep();
+    if (Record.seat(rec, id) >= 0) net.send(rec);
+    sync();
+  }
+  // This phone changed the record: keep it, send it, bring the board in step.
+  function change(next) {
+    if (Record.same(next, rec)) return;
+    rec = next; keep();
+    if (net) net.send(rec);
+    sync();
+  }
+
+  // ---------- keeping the board in step with the record ----------
+  function sync(force) {
+    if (!at || view !== 'room') return;
+    if (busy && !force) return;                    // a move is in flight or a Lich is rising; after() comes back here
+    if (!rec) return looking();
+    var r = Record.replay(rec), total = rec.moves.length, i, m, t, list;
+    me = Record.seat(rec, myId()); Board.orient(me === 1);
+    if (!Record.started(rec)) return choosing(r);
+    var inStep = !force && phase !== 'setup' && shownN === rec.n && shown.length <= total && JSON.stringify(rec.moves.slice(0, shown.length)) === JSON.stringify(shown);
+    if (!inStep) put(r, total);
+    else if (total - shown.length > 2) put(r, total - 1);   // far behind: show only the last move being played
+    if (lost) { lost = false; note = 'That move was not played. The game had already moved on.'; }
+    if (shown.length < total) {
+      t = rec.moves[shown.length]; list = E.legalMoves(S); m = null;
+      for (i = 0; i < list.length; i++) if (list[i].f === t[0] && list[i].t === t[1] && list[i].k === t[2] && list[i].m === t[3] && list[i].p === t[4]) m = list[i];
+      if (m) { m.known = true; return commit(m, false); }   // marked as already in the record, so landing it does not write it again
+      put(r, total);
+    }
+    settle(r);
+  }
+  function looking() {
+    epoch++; busy = false; rising = false; me = 0; Board.orient(false);
+    phase = 'setup'; S = E.start({}); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; shown = []; shownN = 0;
+    Board.promoHide(); Board.draw(S); refresh();
+  }
+  function choosing(r) {
+    var fresh = shownN !== rec.n || phase !== 'setup';
+    epoch++; busy = false; rising = false;
+    phase = 'setup'; S = r.state; legal = []; sprint = null; lastMove = null; shown = []; shownN = rec.n; lost = false;
+    if (fresh) sel = -1;
+    note = !(fresh && rec.n > 1 && me >= 0) ? '' : (me === 0 ? 'A new game. You have the pale army this time and move first.' : 'A new game. You have the dark army this time, and your friend moves first.');
+    Board.promoHide(); Board.draw(S); refresh();
+  }
+  // Put the position after the record's first i moves straight on the board.
+  function put(r, i) {
+    epoch++; busy = false; rising = false;
+    phase = 'play'; S = r.states[i]; legal = E.legalMoves(S); sel = -1; sprint = null; note = '';
+    lastMove = i > 0 ? { f: rec.moves[i - 1][0], t: rec.moves[i - 1][1] } : null;
+    shown = rec.moves.slice(0, i); shownN = rec.n;
+    Board.promoHide(); Board.draw(S);
+  }
+  // The board shows the whole record. See where that leaves the game.
+  function settle(r) {
+    legal = r.legal; rising = false;
+    if (r.over) { phase = 'over'; result = ending(r.over); refresh(); return; }
+    phase = 'play';
+    if (legal.length === 1 && legal[0].k === E.LICH) {
+      // Checkmate, but that king holds a Lich with its life unspent. There is nothing to choose, so after a pause
+      // either player's phone plays it. Both would write the very same move, so it does not matter which is first.
+      var now = epoch, rise = legal[0];
+      busy = true; rising = true;
+      note = 'Checkmate, but ' + whose(S.turn) + 'Lich has a life left.';
+      refresh();
+      setTimeout(function () {
+        if (now !== epoch || !at) return;
+        busy = false; rising = false;
+        if (me >= 0 && shownN === rec.n && shown.length === rec.moves.length && !Record.replay(rec).over) commit(rise, false); else sync();
+      }, 1300);
+      return;
+    }
+    refresh();
+  }
+  function ending(o) {
+    var w = o.winner, side = function (c) { return c === 0 ? 'The pale army' : 'The dark army'; };
+    if (o.type === 'mate') return 'Checkmate. ' + (me < 0 ? side(w) + ' wins.' : (w === me ? 'You win.' : 'Your friend wins.'));
+    if (o.type === 'resign') return me < 0 ? side(1 - w) + ' resigned. ' + side(w) + ' wins.' : (w === me ? 'Your friend resigned. You win.' : 'You resigned. Your friend wins.');
+    if (o.type === 'stalemate') return 'Stalemate. The game is a draw.';
+    if (o.type === 'fifty') return 'Fifty moves with no capture or pawn move. The game is a draw.';
+    if (o.type === 'repeat') return 'The same position came up three times. The game is a draw.';
+    if (o.type === 'bare') return 'Neither side can force checkmate. The game is a draw.';
+    return 'Six hundred moves played. The game is a draw.';
+  }
+
+  // ---------- what the hand asks ----------
+  function landed(m) {
+    if (!m.known) {                                // played on this phone: write it into the record and send it
+      var next = Record.addMove(rec, m);
+      if (next) { rec = next; keep(); if (net) net.send(rec); } else lost = true;
+    }
+    shown.push([m.f, m.t, m.k, m.m, m.p]);
+  }
+  function after() { busy = false; sync(); }
+  function setupTap(q) {
+    var p = S.b[q], k;
+    if (!p) { sel = -1; note = ''; refresh(); return; }
+    sel = q;
+    if (view !== 'room' || !rec || me < 0) { note = describe(p, q); refresh(); return; }
+    if (p.c !== me) { note = 'That is your friend’s army. Only they can change it.'; refresh(); return; }
+    var mine = {};
+    for (k in rec.hosts[me]) mine[k] = rec.hosts[me][k];
+    var next = cycleHost(mine, S, q), changed = Record.setHosts(rec, me, mine);
+    if (next === undefined || Record.same(changed, rec)) { note = describe(p, q); refresh(); return; }
+    lastArmy = me === 1 ? mirror(mine) : mine; store.set('cc.army', lastArmy);
+    change(changed);
+    note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
+    refresh();
+  }
+  function turnText() {
+    if (view === 'lobby') return 'Play a friend';
+    if (failed) return 'Could not connect';
+    if (!rec) return 'Looking for the game';
+    if (phase === 'setup') return me < 0 ? 'They are choosing their creatures' : 'Choose your creatures';
+    if (phase === 'over') return result;
+    if (rising) return 'Checkmate.';
+    var check = E.inCheck(S, S.turn) ? 'Check. ' : '';
+    if (me < 0) return check + (S.turn === 0 ? 'The pale army' : 'The dark army') + ' to move.';
+    return check + (S.turn === me ? 'Your move.' : 'Your friend’s move.');
+  }
+  function hint() {
+    if (view === 'lobby') return 'One of you starts a game and sends the other the code. The other joins with it.';
+    if (failed) return 'The part of the app that links two phones did not load. Check your connection, then tap Menu and try again.';
+    if (!rec) return 'This can take a few seconds. If nothing shows up, check the code, or ask your friend to open the game on their phone.';
+    if (phase === 'setup') {
+      if (me < 0) return 'The game starts when both players are ready.';
+      if (!rec.dark) return 'Send your friend the invite. You can choose your creatures while you wait.';
+      if (rec.ready[me]) return 'Waiting for your friend to be ready. Tap one of your pieces if you change your mind.';
+      return (rec.ready[1 - me] ? 'Your friend is ready. ' : '') + 'Tap your own pieces to change what sleeps in them, then tap Ready.';
+    }
+    if (phase === 'play') return me < 0 ? 'Tap any piece to read about it.' : (S.turn === me ? HINT_PLAY : 'Tap any piece to read about it while you wait.');
+    return '';
+  }
+  function chrome() {
+    if (view === 'lobby') { only('lobby-controls'); Board.over('', []); return; }
+    only('room-controls');
+    var seated = !!rec && me >= 0, on = !!rec && Record.started(rec), done = phase === 'over', ok = seated && rec.ready[me];
+    var friend = seated ? (me === 0 ? rec.dark : rec.pale) : null, words;
+    $('room-code').textContent = code;
+    $('invite').hidden = !(seated && !rec.dark);    // only until the second player has arrived
+    $('ready').hidden = !(seated && !on);
+    $('ready').setAttribute('aria-pressed', ok ? 'true' : 'false');
+    $('ready').textContent = ok ? 'You are ready' : 'Ready';
+    $('resign').hidden = !(seated && on && !done);
+    $('resign').textContent = armed ? 'Tap again to resign' : 'Resign';
+    $('leave').hidden = seated && on && !done;     // no walking out of a game that is still going: resign first
+    $('leave').textContent = !rec ? 'Back' : (seated ? 'Leave game' : 'Stop watching');
+    Board.over(done ? result : '', done && seated ? [{ id: 'rematch', label: 'Rematch', primary: true, fn: rematch }] : []);
+    if (failed || up < 0) words = 'Connecting.';
+    else if (up === 0) words = 'No connection. Trying again.';
+    else if (!rec) words = 'Connected.';
+    else if (!seated) words = 'You are watching this game.';
+    else if (!friend) words = 'Waiting for your friend to join.';
+    else words = here.indexOf(friend) >= 0 ? 'Your friend is here.' : 'Your friend is away.';
+    $('light').className = 'light' + (up > 0 ? ' on' : (up === 0 ? ' off' : ''));
+    $('line-text').textContent = words;
+  }
+
+  // ---------- buttons ----------
+  function enter(c, record) {
+    view = 'room'; code = c; rec = record; keep(); setHash(c);
+    shown = []; shownN = 0; lost = false; note = ''; disarm();
+    connect();
+    sync(true);
+  }
+  function lobby() {
+    view = 'lobby'; epoch++; busy = false; rising = false; me = 0; Board.orient(false);
+    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = '';
+    Board.promoHide(); Board.draw(S); refresh();
+    library(function () {});                       // fetch the linking library now, so that starting or joining does not wait for it
+  }
+  function ready() { if (rec && me >= 0 && !Record.started(rec)) change(Record.setReady(rec, me, !rec.ready[me])); }
+  function disarm() { if (armed) { clearTimeout(armed); armed = null; } }
+  function resign() {
+    if (!rec || me < 0 || phase !== 'play') return;
+    if (!armed) { armed = setTimeout(function () { armed = null; if (at) refresh(); }, 4000); refresh(); return; }
+    disarm(); change(Record.resign(rec, me));
+  }
+  function rematch() { if (rec && me >= 0 && phase === 'over') change(Record.rematch(rec)); }
+  // Forget this game and go back to starting or joining one.
+  function leave() {
+    if (net) net.leave();
+    code = null; rec = null; keep(); setHash(null); disarm();
+    lobby();
+  }
+  function copy(text, done) {
+    function old() {
+      var box = document.createElement('textarea'), ok = false;
+      box.value = text; box.setAttribute('readonly', ''); box.style.position = 'fixed'; box.style.opacity = '0';
+      document.body.appendChild(box); box.select();
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(box); done(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, old); else old();
+  }
+  function invite() {
+    var link = location.origin + location.pathname + '#g-' + code;
+    if (navigator.share) { navigator.share({ title: 'Creature Chess', text: 'Play Creature Chess with me. Game code: ' + code, url: link }).catch(function () {}); return; }
+    copy(link, function (ok) {
+      note = ok ? 'Invite link copied. Paste it into a message to your friend.' : 'Tell your friend the game code. They open the app, tap Play a friend and type it in.';
+      if (at) refresh();
+    });
+  }
+  function wire() {
+    $('new-room').addEventListener('click', function () { var c = Record.code(); enter(c, Record.setHosts(Record.create(c, myId()), 0, army())); });
+    $('join-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var c = Record.cleanCode($('join-code').value);
+      if (!c) { note = 'A code is 6 letters and numbers, like K7M2QX. Check it with your friend and try again.'; refresh(); return; }
+      $('join-code').value = ''; $('join-code').blur();
+      enter(c, null);
+    });
+    $('invite').addEventListener('click', invite);
+    $('ready').addEventListener('click', ready);
+    $('resign').addEventListener('click', resign);
+    $('leave').addEventListener('click', leave);
+    // Back from the background, or back in range: connections that look open may be dead.
+    var wake = function () { if (!document.hidden && at && view === 'room' && net) net.wake(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', wake);
+  }
+
+  // ---------- coming and going ----------
+  // Take the table. c: a game code from an invite link, if the app was opened with one.
+  function open(c) {
+    at = true; recall();
+    if (c && c !== code) return enter(c, null);    // an invite to another game takes the place of the one kept here
+    if (code) return enter(code, rec);
+    lobby();
+  }
+  // Leave the table. The game is kept, and the friend is told this phone has gone.
+  function close() { at = false; epoch++; busy = false; rising = false; disarm(); if (net) net.leave(); }
+
+  return {
+    setupTap: setupTap, landed: landed, after: after, turnText: turnText, hint: hint, chrome: chrome,
+    wire: wire, open: open, close: close,
+    saved: function () { recall(); return !!code; },
+    code: function () { return at && view === 'room' ? code : null; },
+    // For testing: use other relays (kept on the phone when it keeps things), and look at the record.
+    relays: function (list) { relayList = usable(list); store.set('cc.relays', relayList); if (net) { net.leave(); net = null; } },
+    room: function () { return at && view === 'room' ? rec : null; }
+  };
+})();
+
+/* The app's start screen, and moving between it and the two kinds of game. */
+var Home = (function () {
+  var where = '';   // home | cpu | friend
+
+  function leave() { if (where === 'cpu') Cpu.close(); else if (where === 'friend') Friend.close(); }
+  function plainAddress() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  function toHome() {
+    leave(); where = 'home'; store.set('cc.at', 'home'); plainAddress();
+    epoch++; game = Home; me = 0; Board.orient(false);
+    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; busy = false;
+    Board.promoHide(); Board.draw(S); refresh();
+  }
+  function toCpu() {
+    leave(); where = 'cpu'; store.set('cc.at', 'cpu'); plainAddress();
+    game = Cpu; $('menu').hidden = false;
+    Cpu.open();
+  }
+  // code: a game code from an invite link, if there is one.
+  function toFriend(code) {
+    leave(); where = 'friend'; store.set('cc.at', 'friend');
+    game = Friend; $('menu').hidden = false;
+    Friend.open(code);
+  }
+  function invited() { return /^#g-/i.test(location.hash) ? Record.cleanCode(location.hash) : null; }
+
+  function boot() {
+    Friend.wire();
+    $('go-cpu').addEventListener('click', toCpu);
+    $('go-friend').addEventListener('click', function () { toFriend(null); });
+    $('menu').addEventListener('click', toHome);
+    window.addEventListener('hashchange', function () { var c = invited(); if (c && c !== Friend.code()) toFriend(c); });
+    // For testing.
+    window.creatureChess = { state: function () { return S; }, load: function (st) { toCpu(); Cpu.load(st); }, relays: Friend.relays, room: Friend.room };
+    // Open where the app was left: in a game if one was going on, otherwise on the start screen.
+    var c = invited(), last = store.get('cc.at', 'home');
+    if (c) toFriend(c);
+    else if (last === 'friend' && Friend.saved()) toFriend(null);
+    else if (last === 'cpu' && Cpu.going()) toCpu();
+    else toHome();
+  }
+
+  return {
+    boot: boot,
+    // What the hand asks of whoever has the table. On the start screen the board is only there to be looked at.
+    setupTap: function (q) { var p = S.b[q]; if (p) { sel = q; note = describe(p, q); } else { sel = -1; note = ''; } refresh(); },
+    landed: function () {}, after: function () {},
+    turnText: function () { return 'Who do you want to play?'; },
+    hint: function () { return 'Every glowing piece has a creature asleep in it. Tap one to see which.'; },
+    chrome: function () {
+      only('home-controls'); $('menu').hidden = true; Board.over('', []);
+      $('go-cpu').textContent = Cpu.going() ? 'Continue against the computer' : 'Play the computer';
+      $('go-friend').textContent = Friend.saved() ? 'Back to your game with a friend' : 'Play a friend';
+    }
+  };
 })();
 
 /* Home-screen app only: keep a copy for playing with no connection, and move to a newer version by itself. */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+// Nothing half done on the screen: no move in flight, no piece in hand, no code being typed. Games themselves
+// are kept on the phone, so reloading between moves loses nothing.
+function quiet() {
+  if (busy || sprint || (phase === 'play' && sel >= 0) || Board.promoOpen()) return false;
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') return false;
+  if (!store.ok && Friend.saved()) return false; // a phone that keeps nothing would come back as a stranger to its own game
+  return true;
+}
 function checkForUpdate() {
-  if (phase === 'play') return; // never in the middle of a game
+  if (!quiet()) return;
   fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
-    if (!v || !(v.build > BUILD) || phase === 'play') return;
+    if (!v || !(v.build > BUILD) || !quiet()) return;
     if (location.search.indexOf('v=' + v.build) >= 0) return; // already reloaded for this one
-    location.replace(location.pathname + '?v=' + v.build);
+    location.replace(location.pathname + '?v=' + v.build + location.hash);
   }).catch(function () {});
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden) checkForUpdate(); });
@@ -1496,18 +2403,21 @@ function fillBestiary() {
   }
 }
 
-function boot(saved) {
-  Board.build(onSquare); fillBestiary();
-  Cpu.wire();
-  game = Cpu; Cpu.open(saved || {});
+if (TARGET === 'app') {
+  Board.build(onSquare); fillBestiary(); Cpu.wire();
+  Home.boot();
+} else {
+  // The Claude page: the computer game only, straight in.
+  var boot = function (saved) {
+    Board.build(onSquare); fillBestiary(); Cpu.wire();
+    game = Cpu; Cpu.open(saved || {});
+  };
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(Cpu.snapshot);
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+  // For testing.
+  window.creatureChess = { load: Cpu.load, state: function () { return S; } };
 }
-
-var hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(Cpu.snapshot);
-if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
-
-// For testing.
-window.creatureChess = { load: Cpu.load, state: function () { return S; } };
 })();
 </script>
 </body>

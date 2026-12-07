@@ -44,6 +44,7 @@ button{font:inherit;color:inherit}
 @font-face{font-family:"Alegreya Sans";font-weight:400;font-display:swap;src:url(fonts/alegreya-sans-400.woff2) format("woff2")}
 @font-face{font-family:"Alegreya Sans";font-weight:700;font-display:swap;src:url(fonts/alegreya-sans-700.woff2) format("woff2")}
 html{background:#12101a}
+button,input{touch-action:manipulation}
 .wrap{padding:max(1rem,env(safe-area-inset-top)) max(1rem,env(safe-area-inset-right)) max(3rem,calc(1.5rem + env(safe-area-inset-bottom))) max(1rem,env(safe-area-inset-left))}
 </style>
 <!--/APP-->
@@ -59,6 +60,9 @@ html{background:#12101a}
 </style>
 <header class="mast">
   <h1>Creature Chess</h1>
+<!--APP-->
+  <button type="button" class="btn" id="menu" hidden>Menu</button>
+<!--/APP-->
   <a href="#bestiary">What each creature does</a>
 </header>
 
@@ -146,6 +150,39 @@ html{background:#12101a}
 .seg button + button{border-left:1px solid #57506f}
 .seg button[aria-pressed="true"]{background:var(--stone-a);color:var(--bone);font-weight:700}
 </style>
+<!--APP-->
+<style>
+.controls .wide{flex:1 1 100%;min-height:52px;font-size:1.15rem}
+.join{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:0;flex:1 1 100%}
+.join input{min-height:44px;width:10.5rem;padding:.5rem .7rem;border:1px solid #57506f;border-radius:3px;background:var(--stone-b);color:var(--bone);font:700 1.2rem/1 var(--body);font-variant-numeric:lining-nums;letter-spacing:.14em;text-transform:uppercase}
+.join input::placeholder{color:var(--ash);font-weight:400;letter-spacing:0;text-transform:none}
+.who{flex:1 1 100%;display:flex;align-items:center;gap:.55rem;margin:0;color:var(--ash)}
+.light{flex:none;width:.6rem;height:.6rem;border-radius:50%;background:var(--ash)}
+.light.on{background:var(--wisp);box-shadow:0 0 7px var(--wisp)}
+.light.off{background:var(--ember)}
+.code{flex:1 1 100%;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin:0;color:var(--ash)}
+.code b{font:700 1.5rem/1 var(--body);font-variant-numeric:lining-nums;letter-spacing:.16em;color:var(--bone)}
+.btn.primary[aria-pressed="true"],.btn.primary[aria-pressed="true"]:hover{background:var(--stone-a);border-color:var(--candle);color:var(--bone)}
+</style>
+<section class="controls" id="home-controls" aria-label="Choose a game" hidden>
+  <button type="button" class="btn primary wide" id="go-cpu">Play the computer</button>
+  <button type="button" class="btn wide" id="go-friend">Play a friend</button>
+</section>
+<section class="controls" id="lobby-controls" aria-label="Play a friend" hidden>
+  <button type="button" class="btn primary wide" id="new-room">Start a game</button>
+  <form class="join" id="join-form" autocomplete="off">
+    <input id="join-code" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="300" placeholder="Game code" aria-label="Game code from your friend">
+    <button type="submit" class="btn" id="join">Join a game</button>
+  </form>
+</section>
+<section class="controls" id="room-controls" aria-label="Game with a friend" hidden>
+  <p class="who" aria-live="polite"><span class="light" id="light"></span><span id="line-text"></span></p>
+  <p class="code">Game code <b id="room-code"></b><button type="button" class="btn" id="invite">Send invite</button></p>
+  <button type="button" class="btn primary" id="ready" aria-pressed="false">Ready</button>
+  <button type="button" class="btn" id="resign">Resign</button>
+  <button type="button" class="btn" id="leave">Leave game</button>
+</section>
+<!--/APP-->
 <section class="controls" id="setup-controls" aria-label="Game setup">
   <button type="button" class="btn primary" id="start">Start game</button>
   <div class="seg" role="group" aria-label="Computer strength">
@@ -198,6 +235,14 @@ html{background:#12101a}
 <script>
 /*__PIECES__*/
 </script>
+<!--APP-->
+<script>
+/*__RECORD__*/
+</script>
+<script>
+/*__NET__*/
+</script>
+<!--/APP-->
 <script>
 /*__APP__*/
 </script>

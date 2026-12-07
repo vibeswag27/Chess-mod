@@ -6,13 +6,13 @@ var Cpu = (function () {
   var hosts = defaultHosts(); // square -> creature, both armies
   var level = 'normal';
   var hist = [], counts = {}, result = '';
+  var moves = [], tracked = true; // the moves that led from the start to here; not tracked for a position put there by a test
   var thinking = false, rising = false, askToken = 0;
+  var kept = null;                // the game as last saved, so it can be picked up again
 
   // ---------- what the hand asks ----------
   function chrome() {
-    var playing = phase !== 'setup';
-    $('setup-controls').hidden = playing;
-    $('play-controls').hidden = !playing;
+    only(phase !== 'setup' ? 'play-controls' : 'setup-controls');
     $('undo').disabled = hist.length < 2;
     Board.over(phase === 'over' ? result : '', BANNER);
   }
@@ -24,17 +24,23 @@ var Cpu = (function () {
     return E.inCheck(S, 0) ? 'Check. Your move.' : 'Your move.';
   }
   function hint() { return phase === 'setup' ? HINT_SETUP : (phase === 'play' ? HINT_PLAY : ''); }
-  function landed() { hist.push(S); }
+  function landed(m) { hist.push(S); moves.push([m.f, m.t, m.k, m.m, m.p]); save(); }
 
-  // Drop whatever the computer or a rising Lich was about to do.
-  function halt() { askToken++; thinking = false; busy = false; rising = false; }
+  // Drop whatever was about to happen: a move in flight, the computer's answer, a rising Lich.
+  function halt() { epoch++; askToken++; thinking = false; busy = false; rising = false; }
+
+  // Remember the game as its creatures and its moves; the app also keeps that on the phone.
+  function save() {
+    kept = { hosts: hosts, level: level, on: tracked && phase !== 'setup', moves: tracked && phase !== 'setup' ? moves.slice() : [] };
+    if (TARGET === 'app') store.set('cc.cpu', kept);
+  }
 
   // ---------- setup ----------
   function showSetup() {
     halt();
-    phase = 'setup'; S = E.start(hosts); hist = []; legal = []; counts = {};
+    phase = 'setup'; S = E.start(hosts); hist = []; moves = []; tracked = true; legal = []; counts = {};
     sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
-    Board.draw(S); refresh();
+    Board.draw(S); refresh(); save();
   }
   function setupTap(q) {
     var p = S.b[q];
@@ -44,23 +50,23 @@ var Cpu = (function () {
     if (next === undefined) { note = ''; refresh(); return; }
     S = E.start(hosts); Board.draw(S);
     note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
-    refresh();
+    refresh(); save();
   }
   function mirrorHosts() {
     var out = {};
     Object.keys(hosts).forEach(function (k) { if (+k < 32) { out[k] = hosts[k]; out[+k ^ 56] = hosts[k]; } });
     hosts = out; S = E.start(hosts); sel = -1; Board.draw(S);
-    note = 'The computer now has the same creatures as you, in the same places.'; refresh();
+    note = 'The computer now has the same creatures as you, in the same places.'; refresh(); save();
   }
   function clearHosts() {
     hosts = {}; S = E.start(hosts); sel = -1; Board.draw(S);
-    note = 'All creatures taken out. This is plain chess until you add some.'; refresh();
+    note = 'All creatures taken out. This is plain chess until you add some.'; refresh(); save();
   }
   function startGame() {
     halt();
-    phase = 'play'; S = E.start(hosts); hist = [S]; counts = {}; counts[E.key(S)] = 1;
+    phase = 'play'; S = E.start(hosts); hist = [S]; moves = []; tracked = true; counts = {}; counts[E.key(S)] = 1;
     legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; note = ''; result = '';
-    Board.draw(S); refresh();
+    Board.draw(S); refresh(); save();
   }
 
   // ---------- after every move ----------
@@ -136,10 +142,10 @@ var Cpu = (function () {
       if (hist.length > 1 && only.length === 1 && only[0].k === E.LICH) { hist.pop(); continue; }
       break;
     }
-    S = hist[hist.length - 1]; phase = 'play'; result = '';
+    S = hist[hist.length - 1]; moves.length = Math.min(moves.length, hist.length - 1); phase = 'play'; result = '';
     counts = {}; hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
     legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; Board.promoHide();
-    note = 'Move taken back.'; Board.draw(S); refresh();
+    note = 'Move taken back.'; Board.draw(S); refresh(); save();
   }
 
   function setLevel(l) {
@@ -156,27 +162,45 @@ var Cpu = (function () {
     $('undo').addEventListener('click', takeBack);
     $('newgame').addEventListener('click', showSetup);
     var bs = document.querySelectorAll('[data-level]');
-    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { setLevel(this.getAttribute('data-level')); });
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function () { setLevel(this.getAttribute('data-level')); save(); });
   }
-  // saved: what snapshot() returned earlier, or {} for a fresh start.
+  // Replays a saved move list from the start. null if it no longer fits the rules (an older version's game).
+  function rebuild(list) {
+    var st = E.start(hosts), out = [st], i, j, legalNow, found;
+    for (i = 0; i < list.length; i++) {
+      legalNow = E.legalMoves(st); found = null;
+      for (j = 0; j < legalNow.length; j++) if (legalNow[j].f === list[i][0] && legalNow[j].t === list[i][1] && legalNow[j].k === list[i][2] && legalNow[j].m === list[i][3] && legalNow[j].p === list[i][4]) found = legalNow[j];
+      if (!found) return null;
+      st = found.ns; out.push(st);
+    }
+    return out;
+  }
+  // Take the table. saved: a game kept by save(), or what snapshot() returned on the Claude page; nothing means the last game, or a fresh setup.
   function open(saved) {
-    me = 0;
-    if (saved.hosts) hosts = saved.hosts;
-    setLevel(saved.level || 'normal');
-    if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) {
-      hist = saved.hist.map(E.fix); S = hist[hist.length - 1]; phase = 'play'; // fix() also brings a game saved by an older version up to date
-      hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
-      counts[E.key(S)]--; // afterMove counts the current position again
-      Board.draw(S); afterMove();
-    } else showSetup();
+    saved = saved || kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null) || {};
+    halt(); me = 0; Board.orient(false);
+    hosts = saved.hosts && typeof saved.hosts === 'object' ? saved.hosts : hosts;
+    setLevel(saved.level || level);
+    var back = null;
+    if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) { back = saved.hist.map(E.fix); moves = []; tracked = false; } // fix() also brings a game saved by an older version up to date
+    else if (saved.on && Array.isArray(saved.moves)) { back = rebuild(saved.moves); if (back) { moves = saved.moves.slice(); tracked = true; } }
+    if (!back) return showSetup();
+    hist = back; S = hist[hist.length - 1]; phase = 'play'; result = ''; counts = {};
+    hist.forEach(function (h) { var k = E.key(h); counts[k] = (counts[k] || 0) + 1; });
+    counts[E.key(S)]--; // afterMove counts the current position again
+    sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
+    Board.draw(S); afterMove();
   }
+  // Leave the table; the game stays as it was last saved.
+  function close() { halt(); pending = null; clearTimeout(watchdog); }
+  function going() { var k = kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null); return !!k && !!k.on; }
   function snapshot() { return { mode: phase, hosts: hosts, level: level, hist: hist.slice(-80) }; }
   // For testing: put any position on the table and play from it.
   function load(state) {
-    halt(); phase = 'play'; S = E.fix(state); hist = [S]; counts = {};
+    halt(); phase = 'play'; S = E.fix(state); hist = [S]; moves = []; tracked = false; counts = {};
     sel = -1; sprint = null; lastMove = null; note = ''; result = ''; Board.draw(S); afterMove();
   }
 
   return { setupTap: setupTap, landed: landed, after: afterMove, turnText: turnText, hint: hint, chrome: chrome,
-           wire: wire, open: open, snapshot: snapshot, load: load };
+           wire: wire, open: open, close: close, going: going, snapshot: snapshot, load: load };
 })();

@@ -13,13 +13,20 @@ var game = null;
 var phase = 'setup';   // setup | play | over
 var S = null, legal = [];
 var sel = -1, sprint = null, lastMove = null, note = '', busy = false;
+var epoch = 0;         // goes up whenever a game puts a whole new position on the table; a move in flight from before is dropped
+
+// Show these rows of buttons and hide every other one.
+function only() {
+  var keep = {}, rows = document.querySelectorAll('.controls'), i;
+  for (i = 0; i < arguments.length; i++) keep[arguments[i]] = true;
+  for (i = 0; i < rows.length; i++) rows[i].hidden = !keep[rows[i].id];
+}
 
 function refresh() {
   game.chrome();
   turnEl.textContent = game.turnText();
-  if (!note) note = game.hint();
-  loreEl.innerHTML = note;
-  Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal });
+  loreEl.innerHTML = note || game.hint();
+  Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal, canMove: phase === 'play' && !!S && S.turn === me });
 }
 
 function describe(p, q) {
@@ -52,9 +59,9 @@ function tell(log, moverColor) {
 
 function onSquare(q) {
   if (phase === 'setup') return game.setupTap(q);
-  if (phase !== 'play' || busy || S.turn !== me || Board.promoOpen()) return;
+  if (phase !== 'play' || busy || Board.promoOpen()) return;
   if (sprint) return sprintTap(q);
-  if (sel >= 0) {
+  if (sel >= 0 && S.turn === me) {
     var opts = legal.filter(function (m) { return m.f === sel && (m.k === E.SPRINT ? m.m : m.t) === q; });
     if (opts.length) return choose(opts, q);
   }
@@ -83,15 +90,16 @@ function sprintTap(q) {
 
 // Play move m on the table, whoever chose it.
 function commit(m, firstJumpShown) {
-  var prev = S, mover = S.turn, log = [], ns = E.make(S, m, log);
+  var prev = S, mover = S.turn, log = [], ns = E.make(S, m, log), now = epoch, owner = game;
   busy = true; sel = -1; sprint = null;
   function land() {
+    if (now !== epoch) return;
     S = ns; lastMove = { f: m.f, t: m.t };
-    game.landed(m);
+    owner.landed(m);
     Board.draw(S); Board.effects(log, mover);
     note = tell(log, mover);
     refresh();
-    setTimeout(game.after, 280);
+    setTimeout(function () { if (now === epoch) owner.after(); }, 280);
   }
   if (m.k === E.SPRINT && !firstJumpShown) {
     Board.draw(E.make(prev, { f: m.f, t: m.m, k: E.NORMAL, m: -1, p: null }));

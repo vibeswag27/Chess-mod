@@ -8,15 +8,18 @@ function fillBestiary() {
   }
 }
 
-function boot(saved) {
-  Board.build(onSquare); fillBestiary();
-  Cpu.wire();
-  game = Cpu; Cpu.open(saved || {});
+if (TARGET === 'app') {
+  Board.build(onSquare); fillBestiary(); Cpu.wire();
+  Home.boot();
+} else {
+  // The Claude page: the computer game only, straight in.
+  var boot = function (saved) {
+    Board.build(onSquare); fillBestiary(); Cpu.wire();
+    game = Cpu; Cpu.open(saved || {});
+  };
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(Cpu.snapshot);
+  if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+  // For testing.
+  window.creatureChess = { load: Cpu.load, state: function () { return S; } };
 }
-
-var hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(Cpu.snapshot);
-if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
-
-// For testing.
-window.creatureChess = { load: Cpu.load, state: function () { return S; } };

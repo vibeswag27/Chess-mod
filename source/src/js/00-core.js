@@ -50,6 +50,28 @@ function cycleHost(hosts, state, q) {
   return next;
 }
 
-// The color this device plays: 0 pale, 1 dark. Every "your" and "their" on the screen goes through whose().
+// The color this device plays: 0 pale, 1 dark, -1 when it is only watching.
+// Every "your" and "their" on the screen goes through whose().
 var me = 0;
-function whose(c, capital) { return c === me ? (capital ? 'Your ' : 'your ') : (capital ? 'Their ' : 'their '); }
+function whose(c, capital) {
+  var w = me < 0 ? (c === 0 ? 'the pale ' : 'the dark ') : (c === me ? 'your ' : 'their ');
+  return capital ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+}
+
+// Kept on this phone between visits. Never throws: where storage is refused, everything still works until the app is closed.
+var store = (function () {
+  var ok = false;
+  try { window.localStorage.setItem('cc.try', '1'); window.localStorage.removeItem('cc.try'); ok = true; } catch (e) {}
+  return {
+    ok: ok,
+    get: function (key, fallback) {
+      try { var v = window.localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+    },
+    set: function (key, value) {
+      try {
+        if (value === null || value === undefined) window.localStorage.removeItem(key); else window.localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) { return false; }
+    }
+  };
+})();

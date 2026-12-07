@@ -23,6 +23,9 @@ for (const icon of ICONS) if (!fs.existsSync(path.join(out, icon.src))) throw ne
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
 for (const name of Object.keys(FONTS)) fs.copyFileSync(path.join(__dirname, 'node_modules', FONTS[name]), path.join(out, 'fonts', name));
 for (const pkg of ['grenze-gotisch', 'alegreya-sans']) fs.copyFileSync(path.join(__dirname, 'node_modules/@fontsource', pkg, 'LICENSE'), path.join(out, 'fonts', pkg + '-LICENSE.txt'));
+// The library that talks to the message relays. The app fetches it only when Play a friend is opened.
+fs.copyFileSync(path.join(__dirname, 'node_modules/mqtt/dist/mqtt.min.js'), path.join(out, 'mqtt.min.js'));
+fs.copyFileSync(path.join(__dirname, 'node_modules/mqtt/LICENSE.md'), path.join(out, 'mqtt-LICENSE.txt'));
 
 fs.writeFileSync(path.join(out, 'index.html'), html);
 fs.writeFileSync(path.join(out, 'version.json'), JSON.stringify({ build }) + '\n');
@@ -32,7 +35,7 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   start_url: './', scope: './', display: 'standalone', background_color: '#12101a', theme_color: '#12101a', icons: ICONS
 }, null, 2) + '\n');
 
-const core = ['./', 'index.html'].concat(Object.keys(FONTS).map(n => 'fonts/' + n), ['icon-192.png', 'manifest.webmanifest', 'version.json']);
+const core = ['./', 'index.html'].concat(Object.keys(FONTS).map(n => 'fonts/' + n), ['mqtt.min.js', 'icon-192.png', 'manifest.webmanifest', 'version.json']);
 fs.writeFileSync(path.join(out, 'sw.js'), `// Offline support. Network first, so a new version always wins; the saved copy is only used with no connection.
 const CACHE = 'creature-chess-1';
 const CORE = ${JSON.stringify(core)};

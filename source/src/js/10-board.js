@@ -1,13 +1,17 @@
 /* The board: squares, pieces, marks, effects, the promotion picker and the end-of-game banner.
    It draws what it is given and reports taps. It knows nothing about turns or opponents. */
 var Board = (function () {
-  var boardEl = $('board'), sqEls = [], markEls = [], pcsEl, fxEl, promoEl, overEl, pcMap = {}, drawn = null;
+  var boardEl = $('board'), sqEls = [], markEls = [], sqsEl, marksEl, pcsEl, fxEl, promoEl, overEl, pcMap = {}, drawn = null;
+  var flip = false, overKey = '';
 
-  function place(node, q) { node.style.setProperty('--x', q & 7); node.style.setProperty('--y', 7 - (q >> 3)); }
+  function place(node, q) {
+    var f = q & 7, r = q >> 3;
+    node.style.setProperty('--x', flip ? 7 - f : f); node.style.setProperty('--y', flip ? r : 7 - r);
+  }
 
   // onTap(square) is called for every tap on the board.
   function build(onTap) {
-    var sqs = el('div', 'sqs'), marks = el('div', 'marks');
+    var sqs = sqsEl = el('div', 'sqs'), marks = marksEl = el('div', 'marks');
     for (var r = 7; r >= 0; r--) for (var f = 0; f < 8; f++) {
       var q = r * 8 + f, b = el('button', 'sq ' + ((r + f) % 2 ? 'l' : 'dk'));
       b.type = 'button'; b.id = 'sq-' + sqName(q); b.setAttribute('data-sq', q);
@@ -25,6 +29,21 @@ var Board = (function () {
     });
   }
 
+  // Which army is at the bottom: false the pale one, true the dark one.
+  function orient(dark) {
+    dark = !!dark;
+    if (dark === flip) return;
+    flip = dark;
+    for (var row = 0; row < 8; row++) for (var col = 0; col < 8; col++) {
+      var q = flip ? row * 8 + (7 - col) : (7 - row) * 8 + col;
+      sqsEl.appendChild(sqEls[q]); marksEl.appendChild(markEls[q]);
+    }
+    Object.keys(pcMap).forEach(function (id) {
+      var rec = pcMap[id];
+      rec.el.style.transition = 'none'; place(rec.el, rec.q); void rec.el.offsetWidth; rec.el.style.transition = '';
+    });
+  }
+
   function draw(s) {
     var seen = {}, q, p;
     drawn = s;
@@ -37,7 +56,7 @@ var Board = (function () {
       var rec = pcMap[p.id], stuck = E.frozen(s, q), side = p.c ? 'd' : 'w', art = risen ? 'LI' : p.t;
       var sig = side + art + (asleep ? p.h : '') + (stuck ? '!' : '');
       if (!rec) {
-        rec = pcMap[p.id] = { el: el('div', 'pc'), sig: '' };
+        rec = pcMap[p.id] = { el: el('div', 'pc'), sig: '', q: q };
         rec.el.style.transition = 'none'; place(rec.el, q);
         pcsEl.appendChild(rec.el);
         void rec.el.offsetWidth; rec.el.style.transition = '';
@@ -47,7 +66,7 @@ var Board = (function () {
         rec.el.innerHTML = P.svg(art, side) + (asleep ? '<span class="badge">' + P.rune(p.h, side) + '</span>' : '') + (stuck ? WEB : '');
         rec.sig = sig;
       }
-      place(rec.el, q);
+      rec.q = q; place(rec.el, q);
     }
     Object.keys(pcMap).forEach(function (id) {
       if (seen[id]) return;
@@ -57,7 +76,7 @@ var Board = (function () {
     });
   }
 
-  // v: { S, phase: 'setup'|'play'|'over', sel, sprint, last, legal }
+  // v: { S, phase: 'setup'|'play'|'over', sel, sprint, last, legal, canMove }
   function paint(v) {
     var q, i, m;
     for (q = 0; q < 64; q++) { sqEls[q].classList.remove('sel', 'last', 'chk'); markEls[q].className = 'mark'; }
@@ -69,7 +88,7 @@ var Board = (function () {
       for (i = 0; i < v.sprint.moves.length; i++) { q = v.sprint.moves[i].t; markEls[q].classList.add(!v.sprint.view.b[q] ? 'go' : (E.isStone(v.sprint.view.b[q]) ? 'hit' : 'eat')); }
     } else if (v.sel >= 0) {
       sqEls[v.sel].classList.add('sel');
-      if (v.phase === 'play') for (i = 0; i < v.legal.length; i++) {
+      if (v.canMove) for (i = 0; i < v.legal.length; i++) {
         m = v.legal[i];
         if (m.f !== v.sel) continue;
         q = m.k === E.SPRINT ? m.m : m.t;
@@ -120,7 +139,10 @@ var Board = (function () {
 
   // The end-of-game banner. buttons: [{ id, label, primary, fn }]. A falsy text takes it away.
   function over(text, buttons) {
-    if (!text) { overEl.hidden = true; return; }
+    if (!text) { overEl.hidden = true; overKey = ''; return; }
+    var key = text + '|' + buttons.map(function (b) { return b.id; }).join(',');
+    if (key === overKey) return; // already showing exactly this: leave the buttons alone, someone may be tapping one
+    overKey = key;
     overEl.innerHTML = '';
     var h = el('h2'); h.textContent = text; overEl.appendChild(h);
     var row = el('div', 'row');
@@ -131,5 +153,5 @@ var Board = (function () {
     overEl.appendChild(row); overEl.hidden = false;
   }
 
-  return { build: build, draw: draw, paint: paint, effects: effects, promo: promo, promoOpen: promoOpen, promoHide: promoHide, over: over };
+  return { build: build, orient: orient, draw: draw, paint: paint, effects: effects, promo: promo, promoOpen: promoOpen, promoHide: promoHide, over: over };
 })();

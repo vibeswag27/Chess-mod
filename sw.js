@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version always wins; the saved copy is only used with no connection.
 const CACHE = 'creature-chess-1';
-const CORE = ["./","index.html","fonts/grenze-gotisch-500.woff2","fonts/grenze-gotisch-700.woff2","fonts/alegreya-sans-400.woff2","fonts/alegreya-sans-700.woff2","icon-192.png","manifest.webmanifest","version.json"];
+const CORE = ["./","index.html","fonts/grenze-gotisch-500.woff2","fonts/grenze-gotisch-700.woff2","fonts/alegreya-sans-400.woff2","fonts/alegreya-sans-700.woff2","mqtt.min.js","icon-192.png","manifest.webmanifest","version.json"];
 // One saved copy per file, whatever is after the question mark.
 const plain = (url) => { const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; };
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {})); });

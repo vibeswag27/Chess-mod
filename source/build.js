@@ -25,6 +25,7 @@ function assemble(target, build) {
   if (target !== 'page' && target !== 'app') throw new Error('unknown target ' + target);
   let html = template(target);
   const parts = { PIECES_CSS: read('pieces.css'), ENGINE: read('engine.js'), PIECES: read('pieces.js'), APP: screenCode(target, build || 0) };
+  if (target === 'app') { parts.RECORD = read('record.js'); parts.NET = read('net.js'); } // two-phone play is in the app only
   for (const key of Object.keys(parts)) {
     const token = '/*__' + key + '__*/';
     if (!html.includes(token)) throw new Error('missing ' + token);
