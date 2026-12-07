@@ -141,20 +141,20 @@
       r.links.forEach(function (l) { push(r, l); });
     }
 
-    // Back from the background: a connection can look open and be dead. Ask each one for a sign of life
-    // and replace the ones that give none; try the ones that are down straight away.
+    // Back from the background: a connection can look open and be dead. Ask each open one for a sign of life
+    // and replace the ones that give none. A connection that is down is left alone: the library is already
+    // retrying it, and asking it to connect while it is connecting makes it open a second line beside the
+    // first, after which the two keep knocking each other off the relay.
     function wake() {
       var r = room;
       if (!r) return;
       r.links.forEach(function (link) {
-        if (!link.client) return;
-        if (!link.up) { try { link.client.reconnect(); } catch (e) {} return; }
-        if (link.probe) return;
+        if (!link.client || !link.up || link.probe) return;
         var alive = false;
         try { link.client.publish(r.hereTopic + r.pid, 'hi', { qos: 1 }, function (err) { if (!err) alive = true; }); } catch (e) {}
         link.probe = setTimeout(function () {
           link.probe = null;
-          if (room !== r || alive) return;
+          if (room !== r || alive || !link.up) return;
           try { link.client.end(true, {}, function () { if (room === r) link.client.reconnect(); }); } catch (e) {}
         }, probeMs);
       });
@@ -167,14 +167,9 @@
       clearInterval(r.beat); clearInterval(r.sweep);
       r.links.forEach(function (link) {
         clearTimeout(link.heal); clearTimeout(link.probe);
-        if (!link.client) return;
-        var c = link.client;
-        if (!link.up) { try { c.end(true); } catch (e) {} return; }
-        try { c.publish(r.hereTopic + r.pid, 'gone'); } catch (e) {}
-        // Close politely so the goodbye gets out, but do not wait on a connection that never answers.
-        var hard = setTimeout(function () { try { c.end(true); } catch (e) {} }, 1500);
-        if (hard.unref) hard.unref();
-        try { c.end(false, {}, function () { clearTimeout(hard); }); } catch (e) { clearTimeout(hard); }
+        // Hang up without ceremony. The relay then sends out the farewell this phone left with it when it
+        // connected, so the friend is told at once; a polite close could wait for ever on a dead connection.
+        if (link.client) { try { link.client.end(true); } catch (e) {} }
       });
     }
 

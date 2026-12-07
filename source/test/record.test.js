@@ -220,5 +220,54 @@ seatM = both(cx3, cy);
 eq(seatM && [seatM.dark, seatM.hosts[1], seatM.sv[1]], [Y, { 60: 'LI' }, 3], 'merge: the seat\'s setup comes from whoever keeps the seat, however busy the other was');
 eq(both(r, cx).dark, X, 'merge: a claim beats no claim');
 
+// ---------- two phones in a storm: whatever order copies arrive in, they end up holding the same game ----------
+// Each phone does what the app does: it acts on its own copy, sends it whenever it changes, and takes
+// whatever merge() makes of a copy it is handed. Copies arrive late, out of order and more than once.
+function storm(seed) {
+  let x = seed;
+  const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+  const pick = list => list[Math.floor(rnd() * list.length)];
+  const a = { pid: A, rec: R.create(CODE, A) }, b = { pid: B, rec: null }, air = [];
+  const send = from => air.push({ to: from === a ? b : a, rec: from.rec });
+  const hand = (ph, copy) => {
+    let m = R.merge(ph.rec, copy);
+    if (!m) return;
+    if (R.seat(m, ph.pid) < 0 && m.dark === null) m = R.setHosts(R.claim(m, ph.pid), 1, {});
+    if (!R.same(m, ph.rec)) { ph.rec = m; send(ph); }
+  };
+  const act = ph => {
+    if (!ph.rec) return;
+    const seat = R.seat(ph.rec, ph.pid), now = R.replay(ph.rec);
+    let next = ph.rec;
+    if (seat < 0) return;
+    if (!R.started(ph.rec)) next = rnd() < 0.5 ? R.setReady(ph.rec, seat, rnd() < 0.8) : R.setHosts(ph.rec, seat, rnd() < 0.5 ? {} : (seat ? { 52: pick(['CR', 'PA']), 60: 'LI' } : { 12: pick(['CR', 'PA']), 1: pick(['WV', 'BU']) }));
+    else if (now.over) next = rnd() < 0.5 ? R.rematch(ph.rec) : ph.rec;
+    else if (rnd() < 0.03) next = R.resign(ph.rec, seat);
+    else if (now.state.turn === seat || rnd() < 0.02) next = R.addMove(ph.rec, pick(now.legal)) || ph.rec;   // now and then a phone moves out of turn
+    if (!R.same(next, ph.rec)) { ph.rec = next; send(ph); }
+  };
+  send(a);
+  for (let step = 0; step < 260; step++) {
+    const roll = rnd();
+    if (roll < 0.45) act(rnd() < 0.5 ? a : b);
+    else if (air.length) {
+      const i = Math.floor(rnd() * air.length), msg = air[i];
+      if (rnd() < 0.85) air.splice(i, 1);          // otherwise it stays in the air and arrives again later
+      if (rnd() < 0.9) hand(msg.to, msg.rec);      // otherwise it is lost
+    }
+    if ((a.rec && !R.valid(a.rec)) || (b.rec && !R.valid(b.rec))) return 'a phone holds a record that is not valid (step ' + step + ')';
+  }
+  // The storm passes: everything still in the air lands, and each phone sends its copy once more, as on reconnecting.
+  for (let round = 0; round < 50; round++) {
+    while (air.length) { const msg = air.shift(); hand(msg.to, msg.rec); }
+    if (R.same(a.rec, b.rec)) return '';
+    send(a); send(b);
+  }
+  return 'the phones never agreed: ' + JSON.stringify([a.rec && [a.rec.n, a.rec.moves.length, a.rec.end, a.rec.sv], b.rec && [b.rec.n, b.rec.moves.length, b.rec.end, b.rec.sv]]);
+}
+let stormy = '', games = 0, longest = 0;
+for (let seed = 1; seed <= 400 && !stormy; seed++) { stormy = storm(seed); if (stormy) stormy = 'seed ' + seed + ': ' + stormy; }
+ok(!stormy, 'two phones in a storm of late, repeated and lost copies always end up with the same game' + (stormy ? ' (' + stormy + ')' : ''));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

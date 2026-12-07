@@ -3,6 +3,8 @@
    record, and turns taps into changes to the record. Whatever arrives from outside goes through
    Record.merge before it is believed, and never reaches the page as markup. */
 var Friend = (function () {
+  // A phone is known to a game only by what it kept when it joined, and on an iPhone the browser and the home-screen app keep separate things.
+  var WATCHING = 'Both seats in this game are taken. If one of them is yours, open the game the same way you joined it: from the link in your browser, or from the app on your home screen.';
   var PUBLIC = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'];
   var relayList = null;                  // set by tests; otherwise the public relays above
   var pid = null, net = null, loading = null;
@@ -196,12 +198,12 @@ var Friend = (function () {
     if (failed) return 'The part of the app that links two phones did not load. Check your connection, then tap Menu and try again.';
     if (!rec) return 'This can take a few seconds. If nothing shows up, check the code, or ask your friend to open the game on their phone.';
     if (phase === 'setup') {
-      if (me < 0) return 'The game starts when both players are ready.';
+      if (me < 0) return WATCHING;
       if (!rec.dark) return 'Send your friend the invite. You can choose your creatures while you wait.';
       if (rec.ready[me]) return 'Waiting for your friend to be ready. Tap one of your pieces if you change your mind.';
       return (rec.ready[1 - me] ? 'Your friend is ready. ' : '') + 'Tap your own pieces to change what sleeps in them, then tap Ready.';
     }
-    if (phase === 'play') return me < 0 ? 'Tap any piece to read about it.' : (S.turn === me ? HINT_PLAY : 'Tap any piece to read about it while you wait.');
+    if (phase === 'play') return me < 0 ? WATCHING : (S.turn === me ? HINT_PLAY : 'Tap any piece to read about it while you wait.');
     return '';
   }
   function chrome() {

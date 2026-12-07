@@ -170,6 +170,7 @@ with sync_playwright() as pw:
         C.open(); C.page.goto('about:blank'); C.page.goto(link); C.page.wait_for_selector('.sq', timeout=5000)
         C.wait('() => { const r = window.creatureChess.room(); return !!r && r.n === 2; }', 10000)
         check('a third phone that opens the invite link is told it is watching', 'watching' in C.text('#line-text').lower() and not C.page.is_visible('#ready') and not C.page.is_visible('#resign'), C.text('#line-text'))
+        check('and what to do if one of the seats is really its own', 'same way you joined' in C.text('#lore'), C.text('#lore'))
         C.tap('e2'); C.page.wait_for_timeout(300)
         check('and it cannot change anything', C.room() == A.room() == B.room())
 
@@ -233,6 +234,7 @@ with sync_playwright() as pw:
     for p in (A, B, C):
         check(f'phone {p.name}: no errors', not p.errors, p.errors[:3])
         check(f'phone {p.name}: talked only to this machine', not p.outside and all(u.startswith('ws://127.0.0.1:') for u in p.sockets), (p.outside + p.sockets)[:3])
+        check(f'phone {p.name}: two connections each time it sat down at a game, no flurry of reconnecting', len(p.sockets) <= 12, len(p.sockets))
     check('the phones did use the relays', len(A.sockets) >= 2 and len(B.sockets) >= 2, [len(A.sockets), len(B.sockets)])
     browser.close()
 

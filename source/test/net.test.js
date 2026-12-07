@@ -127,10 +127,20 @@ const rec5 = R.setReady(rec4, 1, true);
   ok(!A.has(rec4), '(the frozen phone hears nothing, as intended by the test)');
   A.net.wake();
   ok(await until(() => A.has(rec4), 4000), 'wake: a phone with dead connections reconnects and catches up without being asked twice');
-  ok(r1.connects() + r2.connects() >= seen + 2, 'wake: it did so on fresh connections');
+  ok(r1.connects() + r2.connects() === seen + 2, 'wake: it did so on one fresh connection to each relay (' + (r1.connects() + r2.connects() - seen) + ')');
   const steady = r1.connects() + r2.connects();
   B.net.wake(); await sleep(700);
   ok(r1.connects() + r2.connects() === steady, 'wake: healthy connections are left alone');
+
+  // ---- waking a phone whose connections are not up yet (the app has only just opened) ----
+  const opened = r1.connects() + r2.connects();
+  const W = phone(urls, 'WWWWWWWW0009'); W.join('WAKEWK'); W.net.wake();
+  await sleep(40); W.net.wake();
+  ok(await until(() => W.up() === 2, 3000), 'wake while still connecting: the phone gets connected');
+  await sleep(1500);
+  ok(r1.connects() + r2.connects() === opened + 2 && W.up() === 2 && W.status.length <= 3,
+    'wake while still connecting opens no extra connections and the link stays steady (opened ' + (r1.connects() + r2.connects() - opened) + ', status changes ' + W.status.length + ')');
+  W.net.leave();
 
   // ---- phones that share no relay still reach each other through one that sees both ----
   const X = phone([r1.url], PC), Z = phone([r2.url], PD);
@@ -162,6 +172,12 @@ const rec5 = R.setReady(rec4, 1, true);
   ok(B.got.length === last, 'leave: nothing more is handed over after leaving');
   B.send(rec5); B.net.wake(); B.net.leave();
   ok(true, 'leave: send, wake and leave after leaving do nothing and do not throw');
+  // leaving on a dead connection that still owes an answer must not wait for it
+  const G = phone(urls, 'GGGGGGGG0010'); G.join('GHSTGM');
+  await until(() => G.up() === 2, 3000);
+  r1.freeze('GGGGGGGG0010'.slice(0, 12)); r2.freeze('GGGGGGGG0010'.slice(0, 12));
+  G.send(R.create('GHSTGM', 'GGGGGGGG0010')); await sleep(150);
+  G.net.leave();
   for (const p of [A, X, Y, Z]) p.net.leave();
   await sleep(300);
   await r1.stop(); await r2.stop();
