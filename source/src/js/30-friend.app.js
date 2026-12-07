@@ -222,7 +222,7 @@ var Friend = (function () {
     $('leave').textContent = !rec ? 'Back' : (seated ? 'Leave game' : 'Stop watching');
     Board.over(done ? result : '', done && seated ? [{ id: 'rematch', label: 'Rematch', primary: true, fn: rematch }] : []);
     if (failed || up < 0) words = 'Connecting.';
-    else if (up === 0) words = 'No connection. Trying again.';
+    else if (up === 0) words = 'No connection. Trying again. If this stays red, switch between Wi-Fi and mobile data.';
     else if (!rec) words = 'Connected.';
     else if (!seated) words = 'You are watching this game.';
     else if (!friend) words = 'Waiting for your friend to join.';

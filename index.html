@@ -1439,7 +1439,7 @@ button,input{touch-action:manipulation}
 <script>
 (function () {
 'use strict';
-var TARGET = 'app', BUILD = 1796661599;
+var TARGET = 'app', BUILD = 1796661711;
 /* Creature Chess: the screen. This file: small helpers and the words. */
 var E = Engine, P = Pieces;
 function $(id) { return document.getElementById(id); }
@@ -2216,7 +2216,7 @@ var Friend = (function () {
     $('leave').textContent = !rec ? 'Back' : (seated ? 'Leave game' : 'Stop watching');
     Board.over(done ? result : '', done && seated ? [{ id: 'rematch', label: 'Rematch', primary: true, fn: rematch }] : []);
     if (failed || up < 0) words = 'Connecting.';
-    else if (up === 0) words = 'No connection. Trying again.';
+    else if (up === 0) words = 'No connection. Trying again. If this stays red, switch between Wi-Fi and mobile data.';
     else if (!rec) words = 'Connected.';
     else if (!seated) words = 'You are watching this game.';
     else if (!friend) words = 'Waiting for your friend to join.';

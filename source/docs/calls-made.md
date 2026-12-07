@@ -1,0 +1,98 @@
+# Calls made while building the home-screen app and two-phone play
+
+2026-12-07. Everything here was decided during the build without asking, either because the design
+left it open or because the plan turned out wrong on a detail. Any of it can be changed. Each line
+ends with what it costs if the call was the wrong one.
+
+## How a game with a friend works
+
+- The player who starts the game has the pale army and moves first. Rematch swaps sides, and each
+  player keeps their own creatures on their new side.
+- Both armies' creatures are visible to both players. Each player can only change their own.
+- Changing a pick takes back your Ready. Before the first move, a start can still be undone by a pick
+  made in the same second on the other phone; from the first move on, the game stands and that late
+  pick is lost. *Cost: one surprised player in a rare race.*
+- A resignation stands even if the other side made a move in the same second. *Cost: that move is dropped.*
+- Resign takes two taps within four seconds. *Cost: one more tap.*
+- There is no leaving a game while it is going on: the way out is Resign. Leave game appears before the
+  start and after the end. *Cost: dropping a game means resigning it.*
+- Menu goes back to the start screen and never ends a game.
+- A king's Lich rising is the only legal move when it happens, so whichever player's phone gets there
+  first plays it; nobody has to open their app for it. *Cost: none, both phones would write the same move.*
+- A game that reaches 600 moves (300 each) is called a draw. *Cost: a draw in an absurdly long game.*
+- One game with a friend is kept per phone. Opening an invite to another game takes its place; the old
+  game can be rejoined from its own link or code. *Cost: a second tap on the old link.*
+- A third phone that opens a game watches. If two phones try to take the second seat at the same
+  moment, one of them gets it and the other watches.
+- A seat belongs to whatever joined the game: one browser, or the home-screen app. On an iPhone those
+  keep separate things, so a game joined from the link in Safari is only watched from the home-screen
+  app, and the reverse. Clearing the browser's data loses the seat too. The watching screen says what
+  to do. *Cost: a stuck game for someone who switches part-way. A "take my seat back" button would fix
+  it; it needs a change to how seats are recorded.*
+- Send invite is shown until the second player arrives. The game code stays on screen throughout.
+
+## How the app behaves
+
+- It opens where it was left: in a game that was going on (with a friend or the computer), otherwise on
+  the start screen. *Cost: one extra tap to reach the start screen.*
+- Games against the computer are now kept on the phone too (the creatures and the moves).
+- It updates itself whenever nothing is half done on the screen, even between moves of a game, because
+  every game comes back exactly where it was. It never reloads with a move in flight, a piece in your
+  hand, or a code being typed. *Cost: a one-second flash when an update arrives mid-game.*
+- The line under the headline now always shows advice that fits the moment. Before, "Tap one of your
+  pieces…" could be left under the result at the end of a game.
+- Leaving the table (Menu, or closing the app) simply hangs up; the relays tell the friend at once.
+- Two-phone play uses a ready-made library for talking to the message relays (345 KB, fetched the first
+  time Play a friend is opened) instead of a small one written for this app, because the real relays
+  cannot be reached from where the app was built and a widely used library was the safer bet.
+  *Cost: a larger download once.*
+
+## How it is built
+
+- `source/src/js/` holds the screen in small files joined in name order. Files named `*.app.js` are
+  left out of the Claude page. The hand that picks and plays a move (`15-play.js`) is shared by the
+  computer game and the friend game; each fills in six small functions.
+- The record of a two-phone game (`record.js`) stores each side's creatures as a pair, pale first.
+  Functions that refuse a change hand the record back untouched; only `addMove` answers `null`.
+  Anything received is rebuilt from its known parts and replayed through the rules before it is believed.
+- Settling two copies of a game: a later game number wins; then a resignation; then the longer move
+  list; then a fixed tie-break. During setup each side's newer picks are kept.
+- The link (`net.js`): presence is tracked per relay; a newcomer is answered at once; a phone puts its
+  record back on a relay that holds something else (once for each different thing it finds there, so two
+  phones that disagree cannot shout for ever); the game calls `send` whenever its record changes, which
+  is what carries a record between relays only one phone can reach; `wake()` checks open connections
+  when the app comes back to the front and leaves connecting ones alone.
+- The test relays are set with `creatureChess.relays(list)` and kept on the phone under `cc.relays`.
+  Nothing in a web address can change which relays are used.
+- Kept on the phone: `cc.pid`, `cc.room`, `cc.army`, `cc.cpu`, `cc.at`, and `cc.relays` in tests.
+- The update check remembers that it has already reloaded by the `?v=` in the address rather than in
+  storage, so it works on phones that keep nothing. The offline copy holds one version of each file.
+- The icon is drawn by `test/icon.py` from the piece art.
+- GitHub Pages switched itself on when the `gh-pages` branch was first pushed.
+- The owner's name was taken out of the design notes before they went into a public repository.
+
+## Known and left alone
+
+- On a weak signal the app can be slow to open: the offline copy is only used once the network has
+  failed outright (same recipe as Monkey Jones).
+- If your friend resigns at the very moment you are choosing a promotion or are half-way through a
+  Crawler's two jumps, that stays on screen until tapped. The result is still right.
+- While creatures are being chosen, the description of the piece you tapped is cleared whenever your
+  friend changes a pick.
+- When one player leaves a finished game for good, the other only sees "Your friend is away".
+- The start screen says "Continue against the computer" for a computer game that has already ended.
+- On the smallest phones the Ready and Resign buttons need a short scroll.
+- `net.js` keeps two small look-up tables keyed by text from outside in ordinary objects. No effect
+  was found; they should be prototype-free.
+- End-of-game detection and move matching are written twice (computer game and record).
+- The plan document names `30-friend.js`; the code has `30-friend.app.js` and `40-home.app.js`.
+
+## What was not checked
+
+- **The real relays.** Where this was built, only a relay on the same machine could be reached. The
+  first game between two real phones is the first time the public relays are used.
+- **A second reviewer.** The final review was done by the author. Its second pass found a serious fault
+  (a phone woken while still connecting kept opening new connections without end); that is fixed and
+  tested, but it shows the kind of thing a single pair of eyes can miss.
+- **A real iPhone.** The screens were checked in a phone-sized Chrome. The home-screen name fitting
+  under the icon, the share sheet and the notch spacing were not seen on a device.
