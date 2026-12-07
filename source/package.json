@@ -6,10 +6,13 @@
   "scripts": {
     "build": "node build.js && node build-app.js",
     "icons": "python3 test/icon.py",
-    "test": "node test/test.js && python3 test/flows.py && python3 test/play.py && python3 test/app.py"
+    "test": "node test/test.js && node test/record.test.js && node test/net.test.js && python3 test/flows.py && python3 test/play.py && python3 test/app.py"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
-    "@fontsource/grenze-gotisch": "^5.3.1"
+    "@fontsource/grenze-gotisch": "^5.3.1",
+    "aedes": "^1.2.0",
+    "mqtt": "^5.17.0",
+    "ws": "^8.23.1"
   }
 }
