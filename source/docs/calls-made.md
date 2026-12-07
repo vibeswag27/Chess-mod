@@ -42,6 +42,8 @@ ends with what it costs if the call was the wrong one.
 - The line under the headline now always shows advice that fits the moment. Before, "Tap one of your
   pieces…" could be left under the result at the end of a game.
 - Leaving the table (Menu, or closing the app) simply hangs up; the relays tell the friend at once.
+- A small old fault is gone: tapping Take back within a quarter second of your own move could count
+  that position twice toward the three-times draw.
 - Two-phone play uses a ready-made library for talking to the message relays (345 KB, fetched the first
   time Play a friend is opened) instead of a small one written for this app, because the real relays
   cannot be reached from where the app was built and a widely used library was the safer bet.
@@ -67,8 +69,25 @@ ends with what it costs if the call was the wrong one.
 - Kept on the phone: `cc.pid`, `cc.room`, `cc.army`, `cc.cpu`, `cc.at`, and `cc.relays` in tests.
 - The update check remembers that it has already reloaded by the `?v=` in the address rather than in
   storage, so it works on phones that keep nothing. The offline copy holds one version of each file.
+- The link reports who is on a game's line as a list of players, not a yes or no, so a watching phone
+  is not mistaken for the friend.
+- The board file (`10-board.js`) also owns the promotion picker and the end-of-game banner, and is
+  handed the function to call on a tap.
+- Drawing the board from the dark side and keeping things on the phone were planned for the first step
+  and written in the fourth, when a test could fail without them.
+- The update check lives with the screen code (`80-shell.app.js`) because it has to know what is on
+  the screen.
+- The single-file Claude page was given the search description its host asks of every page.
 - The icon is drawn by `test/icon.py` from the piece art.
 - GitHub Pages switched itself on when the `gh-pages` branch was first pushed.
+- Everything is on the `gh-pages` branch, which is the branch the site is served from; `main` still
+  holds only its one-line README and nothing was merged into it. *Cost: someone who opens the
+  repository on GitHub sees the near-empty `main` first.*
+- The plan was carried out without being shown for review first, task by task in one sitting, and the
+  final review was done before the app was published rather than after. *Cost: no say in how it was
+  carried out; the plan and design are in `docs/superpowers/` to read afterwards.*
+- This list, rather than the hand-over message, carries the full set of calls, because the message is
+  read on a phone. *Cost: one link to open.*
 - The owner's name was taken out of the design notes before they went into a public repository.
 
 ## Known and left alone
