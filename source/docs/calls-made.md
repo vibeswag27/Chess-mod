@@ -146,6 +146,9 @@ become exploding pawns, and the Necromancer raises every piece she captures. The
   so the phone that has not updated is not locked out.
 - **The creature guide describes the new rules.** While an old-rules game is on the table it carries a
   note saying so, and tapping a piece always describes it as that game plays it.
+- **A phone that has not updated can still start a game, and it will be an old-rules one.** A phone
+  with the update joins it under the old rules with its usual army renamed back, and while creatures
+  are being chosen it says the game uses the old rules and why, so there is time to start over.
 - **How the computer values the changed pieces** under the new rules was set by judgment, not tuned:
   a Burster adds 50 to a pawn (110 to a knight under the old rules), the Broodmother is 980 (1040),
   the Necromancer 1050 asleep or awake (1040 and 900).
@@ -158,7 +161,16 @@ Left alone:
   or the last move, and its friend has already started the next game under the new rules) goes on
   showing that game as unfinished until it updates.
 - The message for a friend on a newer version of the app cannot be seen in real use until there is a
-  version after this one. It was tested with a made-up record.
+  version after this one. It was tested with a made-up record. A made-up record that names some other
+  game's code would set it off too.
+- A phone on the first version that is looking for a new-rules game is told nothing; that version
+  cannot be changed any more. It finds the game once it has updated.
+- For a few minutes after a new version is published the host can hand out the old and the new one in
+  turn. A phone given the first version again after running this one would lose the Burster and
+  Crawler picks from a kept computer setup and would forget a kept new-rules friend game until the
+  relays or the friend's phone give it back.
+- Under the new rules the list of the dead is still kept, though nothing reads it, and the computer
+  orders its captures by the old values.
 
 Not checked:
 

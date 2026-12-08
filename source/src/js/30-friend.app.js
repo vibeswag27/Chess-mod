@@ -16,6 +16,8 @@ var Friend = (function () {
   var lost = false;                      // a move made on this phone could not be written into the record
   var behind = false;                    // a record from a newer version of the app has turned up for this game
   var NEWER = 'Your friend is on a newer version of the app, and this one cannot follow their game. Close the app and open it again to update.';
+  // While creatures are still being chosen there is time to start over on a phone that has the update.
+  var OLD_RULES = 'This game uses the old rules: it was started before the update, or on a phone that has not updated yet. ';
 
   // Every creature on, for the pale side, in the names of the given rule set. (Written here in those of the second.)
   function fullArmy(rules) { return E.rehost({ 12: 'BU', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'CR', 5: 'BA', 3: 'BM', 4: 'LI' }, 2, rules); }
@@ -213,9 +215,10 @@ var Friend = (function () {
     if (!rec) return 'This can take a few seconds. If nothing shows up, check the code, or ask your friend to open the game on their phone.';
     if (phase === 'setup') {
       if (me < 0) return WATCHING;
-      if (!rec.dark) return 'Send your friend the invite. You can choose your creatures while you wait.';
-      if (rec.ready[me]) return 'Waiting for your friend to be ready. Tap one of your pieces if you change your mind.';
-      return (rec.ready[1 - me] ? 'Your friend is ready. ' : '') + 'Tap your own pieces to change what sleeps in them, then tap Ready.';
+      var old = Record.rules(rec) < E.RULES ? OLD_RULES : '';
+      if (!rec.dark) return old + 'Send your friend the invite. You can choose your creatures while you wait.';
+      if (rec.ready[me]) return old + 'Waiting for your friend to be ready. Tap one of your pieces if you change your mind.';
+      return old + (rec.ready[1 - me] ? 'Your friend is ready. ' : '') + 'Tap your own pieces to change what sleeps in them, then tap Ready.';
     }
     if (phase === 'play') return me < 0 ? WATCHING : (S.turn === me ? HINT_PLAY : 'Tap any piece to read about it while you wait.');
     return '';

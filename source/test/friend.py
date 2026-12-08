@@ -64,6 +64,9 @@ class Phone:
 # A game as the first version of the app kept it: its second player is not around, and it is the pale side's move.
 OLD_REC = {'v': 1, 'code': 'K7M2QX', 'n': 1, 'pale': 'dddddddd01', 'dark': 'eeeeeeee02', 'hosts': [{'3': 'NE', '6': 'BU', '12': 'CR'}, {'52': 'CR'}],
            'ready': [True, True], 'sv': [1, 1], 'moves': [[12, 28, 1, -1, None], [52, 36, 1, -1, None]], 'end': None}
+# A game just started by a phone still on the first version: nobody has joined yet.
+FIRST_VERSION_NEW_GAME = {'v': 1, 'code': 'YYYY33', 'n': 1, 'pale': 'pppppppp01', 'dark': None, 'hosts': [{'6': 'BU', '12': 'CR'}, {}],
+                          'ready': [False, False], 'sv': [1, 0], 'moves': [], 'end': None}
 HERE = '() => document.getElementById("line-text").textContent.indexOf("is here") >= 0'
 JOINED = '() => { const r = window.creatureChess.room(); return !!r && !!r.dark; }'
 
@@ -114,6 +117,7 @@ with sync_playwright() as pw:
         check('a new game is under the new rules: the Burster in the e-pawn, the Crawler in the g-knight', A.room().get('v') == 2 and A.room().get('rules') == 2
               and [A.room()['hosts'][0].get(k) for k in ('12', '6')] == ['BU', 'CR'] and [A.room()['hosts'][1].get(k) for k in ('52', '62')] == ['BU', 'CR'] and A.state().get('rv') == 2, A.room())
         check('both are asked to choose their creatures', A.text('#turn') == 'Choose your creatures' and B.text('#turn') == 'Choose your creatures', A.text('#turn'))
+        check('with no talk of old rules', 'old rules' not in A.text('#lore') and 'old rules' not in B.text('#lore') and not A.page.is_visible('#old-rules'), [A.text('#lore'), B.text('#lore')])
 
         # ---- choosing creatures: each sees the other's picks as they are made ----
         A.tap('b1')   # the knight on b1 holds the Weaver; one tap changes it to the Crawler, which leaves the other knight
@@ -272,6 +276,18 @@ with sync_playwright() as pw:
         check('a game from a newer version is not opened, and the phone says what to do', F.room() is None and 'open it again' in F.text('#lore'), F.text('#lore'))
         F.page.wait_for_timeout(600)
         check('and it looks for that newer version straight away', len(F.asked) > before, [before, len(F.asked)])
+
+        # ---- a friend whose app has not updated starts a game: this phone joins it under the old rules ----
+        subprocess.run(['node', str(SRC / 'test' / 'publish.js'), RELAYS[0], 'creaturechess/1/YYYY33/rec', json.dumps(FIRST_VERSION_NEW_GAME)], check=True, timeout=20)
+        F.page.click('#leave'); F.page.wait_for_timeout(300)
+        F.page.fill('#join-code', 'YYYY33'); F.page.click('#join')
+        F.wait(JOINED, 10000); F.turn('Choose your creatures')
+        r = F.room()
+        check('a game started on a phone that has not updated is joined under the old rules, written the old way',
+              r.get('v') == 1 and 'rules' not in r and r['hosts'][0] == {'6': 'BU', '12': 'CR'} and F.state().get('rv') == 1 and F.dark_at_bottom(), r)
+        check('this phone brings its usual army, in the names that game uses',
+              r['hosts'][1] == {'52': 'CR', '51': 'PA', '58': 'WR', '56': 'SP', '63': 'GA', '57': 'WV', '62': 'BU', '61': 'BA', '59': 'BM', '60': 'LI'}, r['hosts'][1])
+        check('and is told why the pieces are not the new ones', 'old rules' in F.text('#lore') and 'not updated' in F.text('#lore') and 'Ready' in F.text('#lore') and F.page.is_visible('#old-rules'), F.text('#lore'))
     except Exception as e:
         here = [fr for fr in traceback.extract_tb(e.__traceback__) if fr.filename == __file__]
         check('the test ran to the end', False, f'line {here[0].lineno}: {here[0].line}  ({str(e).splitlines()[0]})')
