@@ -18,7 +18,7 @@ function play(rec, f, t, p) {
 function line(rec, moves) { for (const [f, t] of moves) { rec = play(rec, f, t); if (!rec) throw new Error('not legal: ' + f + t); } return rec; }
 // A game both players have joined and readied, with the given armies.
 function started(paleHosts, darkHosts) {
-  let r = R.claim(R.create(CODE, A), B);
+  let r = R.claim(R.create(CODE, A, 1), B);
   r = R.setHosts(r, 0, paleHosts || {}); r = R.setHosts(r, 1, darkHosts || {});
   return R.setReady(R.setReady(r, 0, true), 1, true);
 }
@@ -40,7 +40,7 @@ eq(R.cleanCode(undefined), null, 'cleanCode: nothing at all');
 eq(R.cleanCode('K7M 2QO'), null, 'cleanCode: a letter that is never in a code is not guessed at');
 
 // ---------- seats ----------
-let r = R.create(CODE, A);
+let r = R.create(CODE, A, 1);
 eq(r, { v: 1, code: CODE, n: 1, pale: A, dark: null, hosts: [{}, {}], ready: [false, false], sv: [0, 0], moves: [], end: null }, 'create: a fresh record');
 ok(R.valid(r), 'a fresh record is valid');
 eq([R.seat(r, A), R.seat(r, B)], [0, -1], 'seat: the starter is pale, anyone else has no seat yet');
@@ -105,7 +105,8 @@ ok(R.same(R.resign(g, -1), g), 'resign: a watcher cannot resign');
 ok(play(quit, 'e7', 'e5') === null, 'addMove: nothing after a resignation');
 ok(R.same(R.rematch(g), g), 'rematch: not while the game is still going');
 const again = R.rematch(R.resign(line(started({ 12: 'CR' }, { 57: 'WV' }), [['e2', 'e4']]), 1));
-eq(again, { v: 1, code: CODE, n: 2, pale: B, dark: A, hosts: [{ 1: 'WV' }, { 52: 'CR' }], ready: [false, false], sv: [0, 0], moves: [], end: null },
+// A rematch is a new game, so it moves on to the newest rules: under them the pawn's Crawler is written as a Burster.
+eq(again, { v: 2, rules: 2, code: CODE, n: 2, pale: B, dark: A, hosts: [{ 1: 'WV' }, { 52: 'BU' }], ready: [false, false], sv: [0, 0], moves: [], end: null },
   'rematch: next game number, seats swapped, each player keeps their army on their new side');
 ok(R.valid(again), 'a rematch record is valid');
 
@@ -223,11 +224,12 @@ eq(both(r, cx).dark, X, 'merge: a claim beats no claim');
 // ---------- two phones in a storm: whatever order copies arrive in, they end up holding the same game ----------
 // Each phone does what the app does: it acts on its own copy, sends it whenever it changes, and takes
 // whatever merge() makes of a copy it is handed. Copies arrive late, out of order and more than once.
-function storm(seed) {
+function storm(seed, rules) {
   let x = seed;
   const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
   const pick = list => list[Math.floor(rnd() * list.length)];
-  const a = { pid: A, rec: R.create(CODE, A) }, b = { pid: B, rec: null }, air = [];
+  const a = { pid: A, rec: R.create(CODE, A, rules) }, b = { pid: B, rec: null }, air = [];
+  const names = (rec, h) => E.rehost(h, 1, R.rules(rec));   // the same picks in the names of that game's rules (a rematch moves a game on to the newest)
   const send = from => air.push({ to: from === a ? b : a, rec: from.rec });
   const hand = (ph, copy) => {
     let m = R.merge(ph.rec, copy);
@@ -240,7 +242,7 @@ function storm(seed) {
     const seat = R.seat(ph.rec, ph.pid), now = R.replay(ph.rec);
     let next = ph.rec;
     if (seat < 0) return;
-    if (!R.started(ph.rec)) next = rnd() < 0.5 ? R.setReady(ph.rec, seat, rnd() < 0.8) : R.setHosts(ph.rec, seat, rnd() < 0.5 ? {} : (seat ? { 52: pick(['CR', 'PA']), 60: 'LI' } : { 12: pick(['CR', 'PA']), 1: pick(['WV', 'BU']) }));
+    if (!R.started(ph.rec)) next = rnd() < 0.5 ? R.setReady(ph.rec, seat, rnd() < 0.8) : R.setHosts(ph.rec, seat, rnd() < 0.5 ? {} : names(ph.rec, seat ? { 52: pick(['CR', 'PA']), 60: 'LI' } : { 12: pick(['CR', 'PA']), 1: pick(['WV', 'BU']) }));
     else if (now.over) next = rnd() < 0.5 ? R.rematch(ph.rec) : ph.rec;
     else if (rnd() < 0.03) next = R.resign(ph.rec, seat);
     else if (now.state.turn === seat || rnd() < 0.02) next = R.addMove(ph.rec, pick(now.legal)) || ph.rec;   // now and then a phone moves out of turn
@@ -266,8 +268,10 @@ function storm(seed) {
   return 'the phones never agreed: ' + JSON.stringify([a.rec && [a.rec.n, a.rec.moves.length, a.rec.end, a.rec.sv], b.rec && [b.rec.n, b.rec.moves.length, b.rec.end, b.rec.sv]]);
 }
 let stormy = '', games = 0, longest = 0;
-for (let seed = 1; seed <= 400 && !stormy; seed++) { stormy = storm(seed); if (stormy) stormy = 'seed ' + seed + ': ' + stormy; }
+for (let seed = 1; seed <= 400 && !stormy; seed++) { stormy = storm(seed, 1); if (stormy) stormy = 'seed ' + seed + ': ' + stormy; }
 ok(!stormy, 'two phones in a storm of late, repeated and lost copies always end up with the same game' + (stormy ? ' (' + stormy + ')' : ''));
+for (let seed = 1; seed <= 200 && !stormy; seed++) { stormy = storm(seed, 2); if (stormy) stormy = 'seed ' + seed + ': ' + stormy; }
+ok(!stormy, 'and the same for a game begun under the second rules' + (stormy ? ' (' + stormy + ')' : ''));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

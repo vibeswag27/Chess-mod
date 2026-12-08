@@ -4,6 +4,11 @@
    Nothing in here touches the screen or the network, and nothing changes a record it is given:
    every function hands back a new one (or the same one, untouched, when it refuses).
 
+   A game under the first rules is written in the form the first version of the app wrote, key for key,
+   so that version still reads it. A game under later rules is written in a second form, { v: 2, rules, ... },
+   which the first version refuses outright; it would otherwise drop the part it does not know and read the
+   game as one under the first rules.
+
      { v: 1, code, n,               n: which game this is under this code (a rematch is n + 1)
        pale, dark,                  player ids; dark is null until a second player arrives
        hosts: [pale's, dark's],     square -> creature, each on its own two rows
@@ -46,15 +51,20 @@
   }
 
   // ---------- making and reading ----------
-  function make(code, n, pale, dark, hosts, ready, sv, moves, end) {
-    return { v: 1, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end };
+  function make(rules, code, n, pale, dark, hosts, ready, sv, moves, end) {
+    return rules === 1
+      ? { v: 1, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end }
+      : { v: 2, rules: rules, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end };
   }
+  // The rule set a record's game is played under (see engine.js).
+  function rulesOf(rec) { return rec.v === 2 ? rec.rules : 1; }
   function copyHosts(h) { var o = {}; for (var k in h) if (own(h, k)) o[k] = h[k]; return o; }
   function copy(r) {
-    return make(r.code, r.n, r.pale, r.dark, [copyHosts(r.hosts[0]), copyHosts(r.hosts[1])], [r.ready[0], r.ready[1]], [r.sv[0], r.sv[1]],
+    return make(rulesOf(r), r.code, r.n, r.pale, r.dark, [copyHosts(r.hosts[0]), copyHosts(r.hosts[1])], [r.ready[0], r.ready[1]], [r.sv[0], r.sv[1]],
       r.moves.map(function (m) { return [m[0], m[1], m[2], m[3], m[4]]; }), r.end ? { why: r.end.why, by: r.end.by } : null);
   }
-  function create(code, pid) { return make(code, 1, pid, null, [{}, {}], [false, false], [0, 0], [], null); }
+  // A new game, under the newest rules unless an earlier rule set is asked for.
+  function create(code, pid, rules) { return make(whole(rules, 1, E.RULES) ? rules : E.RULES, code, 1, pid, null, [{}, {}], [false, false], [0, 0], [], null); }
   function seat(rec, pid) { return pid === rec.pale ? 0 : (pid === rec.dark ? 1 : -1); }
   function claim(rec, pid) {
     if (rec.dark !== null || pid === rec.pale || !PID_RE.test(String(pid))) return rec;
@@ -62,23 +72,23 @@
   }
   function started(rec) { return !!rec.dark && rec.ready[0] === true && rec.ready[1] === true; }
 
-  // One side's picks, checked: its own two rows, a creature the piece there can hold, one of each. null if not.
-  function cleanHosts(side, hosts) {
+  // One side's picks, checked: its own two rows, a creature the piece there can hold under these rules, one of each. null if not.
+  function cleanHosts(side, hosts, rules) {
     if (!hosts || typeof hosts !== 'object' || Array.isArray(hosts)) return null;
-    var keys = Object.keys(hosts), out = {}, seen = {};
+    var keys = Object.keys(hosts), out = {}, seen = {}, table = E.hostOf(rules);
     if (keys.length > 16) return null;
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i], q = +k, h = hosts[k];
       if (!/^\d{1,2}$/.test(k) || String(q) !== k) return null;
       if (side === 0 ? q > 15 : (q < 48 || q > 63)) return null;
-      if (typeof h !== 'string' || !own(E.HOST_OF, h) || E.HOST_OF[h] !== FIRST.b[q].t || seen[h]) return null;
+      if (typeof h !== 'string' || !own(table, h) || table[h] !== FIRST.b[q].t || seen[h]) return null;
       seen[h] = true; out[q] = h;
     }
     return out;
   }
   function setHosts(rec, side, hosts) {
     if ((side !== 0 && side !== 1) || started(rec)) return rec;
-    var clean = cleanHosts(side, hosts);
+    var clean = cleanHosts(side, hosts, rulesOf(rec));
     if (!clean) return rec;
     var out = copy(rec); out.hosts[side] = clean; out.ready[side] = false; out.sv[side]++; return out;
   }
@@ -106,7 +116,7 @@
     var all = {}, k, i;
     for (k in rec.hosts[0]) if (own(rec.hosts[0], k)) all[k] = rec.hosts[0][k];
     for (k in rec.hosts[1]) if (own(rec.hosts[1], k)) all[k] = rec.hosts[1][k];
-    var st = E.start(all), states = [st], legal = E.legalMoves(st), seen = {}, over = null;
+    var st = E.start(all, rulesOf(rec)), states = [st], legal = E.legalMoves(st), seen = {}, over = null;
     seen[E.key(st)] = 1;
     for (i = 0; i < rec.moves.length; i++) {
       var m = over ? null : find(legal, rec.moves[i]);
@@ -141,22 +151,27 @@
     var out = copy(rec); out.end = { why: 'resign', by: side }; return out;
   }
   // The next game under the same code: sides swap, and each player keeps their own army on their new side.
+  // It is a new game, so it is played under the newest rules, with the armies written in their names.
   function rematch(rec) {
-    var now = replay(rec);
+    var now = replay(rec), from = rulesOf(rec);
     if (!now.ok || !now.over) return rec;
-    function mirror(h) { var o = {}; for (var k in h) if (own(h, k)) o[+k ^ 56] = h[k]; return o; }
-    return make(rec.code, rec.n + 1, rec.dark, rec.pale, [mirror(rec.hosts[1]), mirror(rec.hosts[0])], [false, false], [0, 0], [], null);
+    function mirror(h) { var o = {}; for (var k in h) if (own(h, k)) o[+k ^ 56] = h[k]; return E.rehost(o, from, E.RULES); }
+    return make(E.RULES, rec.code, rec.n + 1, rec.dark, rec.pale, [mirror(rec.hosts[1]), mirror(rec.hosts[0])], [false, false], [0, 0], [], null);
   }
 
   // ---------- trusting nothing ----------
   // Anything at all -> a clean record holding only the known parts, or null if it is not a record whose moves replay.
   function normal(o) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-    if (o.v !== 1 || typeof o.code !== 'string' || !CODE_RE.test(o.code) || !whole(o.n, 1, 1e6)) return null;
+    var rules;
+    if (o.v === 1) rules = 1;                                           // the first form: the first rules, whatever else it says
+    else if (o.v === 2 && whole(o.rules, 2, E.RULES)) rules = o.rules;  // the second form: rules this version knows
+    else return null;
+    if (typeof o.code !== 'string' || !CODE_RE.test(o.code) || !whole(o.n, 1, 1e6)) return null;
     if (typeof o.pale !== 'string' || !PID_RE.test(o.pale)) return null;
     if (o.dark !== null && (typeof o.dark !== 'string' || !PID_RE.test(o.dark) || o.dark === o.pale)) return null;
     if (!Array.isArray(o.hosts) || o.hosts.length !== 2) return null;
-    var h0 = cleanHosts(0, o.hosts[0]), h1 = cleanHosts(1, o.hosts[1]);
+    var h0 = cleanHosts(0, o.hosts[0], rules), h1 = cleanHosts(1, o.hosts[1], rules);
     if (!h0 || !h1) return null;
     if (!Array.isArray(o.ready) || o.ready.length !== 2 || typeof o.ready[0] !== 'boolean' || typeof o.ready[1] !== 'boolean') return null;
     if (!Array.isArray(o.sv) || o.sv.length !== 2 || !whole(o.sv[0], 0, 1e9) || !whole(o.sv[1], 0, 1e9)) return null;
@@ -173,11 +188,16 @@
       if (!o.end || typeof o.end !== 'object' || o.end.why !== 'resign' || (o.end.by !== 0 && o.end.by !== 1)) return null;
       end = { why: 'resign', by: o.end.by };
     }
-    var rec = make(o.code, o.n, o.pale, o.dark, [h0, h1], [o.ready[0], o.ready[1]], [o.sv[0], o.sv[1]], moves, end);
+    var rec = make(rules, o.code, o.n, o.pale, o.dark, [h0, h1], [o.ready[0], o.ready[1]], [o.sv[0], o.sv[1]], moves, end);
     if ((moves.length || end) && !started(rec)) return null;
     return replay(rec).ok ? rec : null;
   }
   function valid(o) { return normal(o) !== null; }
+  // Does this look like a record from a version of the app after this one? A phone handed one cannot read it and should update.
+  function later(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    return whole(o.v, 3, 1e6) || (o.v === 2 && whole(o.rules, E.RULES + 1, 1e6));
+  }
   function same(a, b) {
     if (!a || !b) return a === b;
     try { return JSON.stringify(copy(a)) === JSON.stringify(copy(b)); } catch (e) { return false; }
@@ -189,6 +209,12 @@
   function newer(a, b, side) {
     if (a.sv[side] !== b.sv[side]) return a.sv[side] > b.sv[side] ? a : b;
     return JSON.stringify([a.hosts[side], a.ready[side]]) <= JSON.stringify([b.hosts[side], b.ready[side]]) ? a : b;
+  }
+  // The same unstarted game written under earlier rules.
+  function lower(rec, rules) {
+    var from = rulesOf(rec);
+    return make(rules, rec.code, rec.n, rec.pale, rec.dark, [E.rehost(rec.hosts[0], from, rules), E.rehost(rec.hosts[1], from, rules)],
+      [rec.ready[0], rec.ready[1]], [rec.sv[0], rec.sv[1]], [], null);
   }
   function merge(mine, theirs) {
     var a = normal(mine), b = normal(theirs);
@@ -203,19 +229,22 @@
       if (a.moves.length !== b.moves.length) return a.moves.length > b.moves.length ? a : b;
       return JSON.stringify(a) <= JSON.stringify(b) ? a : b;
     }
-    // Both still setting up.
+    // Both still setting up. Two phones on different versions can each have begun this game under different rules
+    // (a rematch tapped on both): the earlier rules win, so the phone that has not updated yet is not locked out.
+    var ra = rulesOf(a), rb = rulesOf(b);
+    if (ra > rb) a = lower(a, rb); else if (rb > ra) b = lower(b, ra);
     if (a.pale !== b.pale) return a.pale < b.pale ? a : b; // two games begun under one code: keep one, whole
     var s0 = newer(a, b, 0), s1, dark;
     if (a.dark && b.dark && a.dark !== b.dark) { s1 = a.dark < b.dark ? a : b; dark = s1.dark; } // two claims: the smaller id keeps the seat and its setup
     else { s1 = newer(a, b, 1); dark = a.dark || b.dark; }
-    return make(a.code, a.n, a.pale, dark, [s0.hosts[0], s1.hosts[1]], [s0.ready[0], s1.ready[1]], [s0.sv[0], s1.sv[1]], [], null);
+    return make(rulesOf(a), a.code, a.n, a.pale, dark, [s0.hosts[0], s1.hosts[1]], [s0.ready[0], s1.ready[1]], [s0.sv[0], s1.sv[1]], [], null);
   }
 
   var Record = {
     ALPHABET: ALPHABET, MAX_MOVES: MAX_MOVES, code: code, cleanCode: cleanCode,
     create: create, seat: seat, claim: claim, setHosts: setHosts, setReady: setReady, started: started,
     replay: replay, addMove: addMove, resign: resign, rematch: rematch,
-    valid: valid, same: same, merge: merge
+    valid: valid, later: later, rules: rulesOf, same: same, merge: merge
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Record;
   root.Record = Record;
