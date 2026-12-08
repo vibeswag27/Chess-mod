@@ -63,6 +63,10 @@ with sync_playwright() as p:
         check('the board is on the screen', board(page) == [64, 32], board(page))
         fonts = page.evaluate('() => [document.fonts.check(\'700 1em "Grenze Gotisch"\'), document.fonts.check(\'400 1em "Alegreya Sans"\'), [...document.fonts].filter(f => f.status === "loaded").length]')
         check('both typefaces load from the app\'s own files', fonts[0] and fonts[1] and fonts[2] >= 2, fonts)
+        tap(page, 'e2'); page.wait_for_timeout(150); pawn = page.inner_text('#lore')
+        tap(page, 'g1'); page.wait_for_timeout(150); knight = page.inner_text('#lore')
+        check('the start screen shows the new rules: a Burster in the e-pawn, a Crawler in the g-knight', 'Burster' in pawn and 'lives in this pawn' in pawn and 'Crawler' in knight and 'sleeps in this knight' in knight, [pawn, knight])
+        check('with no note about old rules', not page.is_visible('#old-rules'))
     attempt('first load', first_load)
 
     # ---- (b) with the host gone, the app still opens and plays ----
@@ -107,6 +111,33 @@ with sync_playwright() as p:
         page.click('#menu'); page.wait_for_timeout(200)
         check('Menu goes back to the start screen, where the game can be picked up again', page.is_visible('#go-cpu') and 'ontinue' in page.inner_text('#go-cpu'), page.inner_text('#go-cpu') if page.is_visible('#go-cpu') else 'no start screen')
     attempt('update', update)
+
+    # ---- (d) a game against the computer kept on the phone by the first version of the app ----
+    def old_game():
+        first = {12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI', 52: 'CR', 51: 'PA', 58: 'WR', 56: 'SP', 63: 'GA', 57: 'WV', 62: 'BU', 61: 'BA', 59: 'BM', 60: 'LI'}
+        kept = {'cc.at': 'cpu', 'cc.cpu': {'hosts': {str(k): v for k, v in first.items()}, 'level': 'normal', 'on': True, 'moves': [[12, 28, 1, -1, None], [52, 36, 1, -1, None]]}}
+        ctx2 = browser.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2, has_touch=True, is_mobile=True)
+        ctx2.add_init_script('''try { if (!localStorage.getItem('cc.seeded')) { localStorage.setItem('cc.seeded', '1'); const kept = %s;
+            for (const k in kept) localStorage.setItem(k, JSON.stringify(kept[k])); } } catch (e) {}''' % json.dumps(kept))
+        p2 = ctx2.new_page()
+        p2.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        p2.on('pageerror', lambda e: errors.append(str(e)))
+        p2.goto(home); p2.wait_for_selector('.sq', timeout=5000); p2.wait_for_timeout(500)
+        look = '() => { const s = window.creatureChess.state(), h = q => s.b[q] && s.b[q].h; return [s.rv, h(28), h(6), h(12), s.full, document.getElementById("turn").textContent]; }'
+        check('a computer game kept by the first version comes back as it was, under the old rules', p2.evaluate(look) == [1, 'CR', 'BU', None, 2, 'Your move.'], p2.evaluate(look))
+        check('the creature guide says this game is played by the old rules', p2.is_visible('#old-rules'))
+        tap(p2, 'e4'); p2.wait_for_timeout(150)
+        check('its pieces are described the way that game plays them', 'sleeps in this pawn' in p2.inner_text('#lore'), p2.inner_text('#lore'))
+        p2.click('#undo'); p2.wait_for_timeout(300)
+        check('taking a move back stays in that game and its rules', p2.evaluate(look)[:5] == [1, None, 'BU', 'CR', 1], p2.evaluate(look))
+        p2.click('#newgame'); p2.wait_for_timeout(300)
+        after = p2.evaluate('() => { const s = window.creatureChess.state(), h = q => s.b[q] && s.b[q].h; return [s.rv, h(12), h(6), h(52), h(62), JSON.parse(localStorage.getItem("cc.cpu")).rules]; }')
+        check('the next game is under the new rules, with the same squares special', after == [2, 'BU', 'CR', 'BU', 'CR', 2], after)
+        check('and the note about the old rules is gone', not p2.is_visible('#old-rules'))
+        p2.click('#start'); tap(p2, 'e2'); tap(p2, 'e4')
+        p2.wait_for_function('() => window.creatureChess.state().full === 2 && window.creatureChess.state().turn === 0', timeout=15000)
+        check('and the computer plays it', p2.evaluate('() => window.creatureChess.state().rv') == 2)
+    attempt('a game kept by the first version', old_game)
     browser.close()
 
 host.stop()

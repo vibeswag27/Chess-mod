@@ -3,7 +3,7 @@ function fillBestiary() {
   var arts = document.querySelectorAll('[data-art]');
   for (var i = 0; i < arts.length; i++) {
     var t = arts[i].getAttribute('data-art');
-    var plain = { BU: 'N', PA: 'P' }[t];
+    var plain = { BU: 'P', PA: 'P' }[t];   // creatures that never change their piece's shape: shown as the piece with their sign
     arts[i].innerHTML = plain ? P.svg(plain, 'w') + '<span class="badge">' + P.rune(t, 'w') + '</span>' : P.svg(t, 'w');
   }
 }

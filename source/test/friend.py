@@ -1,6 +1,6 @@
 # Two phones play each other through relays running on this machine, with a third phone watching.
 # Usage: npm run build && python3 test/friend.py
-import pathlib, re, socket, subprocess, sys, traceback
+import json, pathlib, re, socket, subprocess, sys, traceback
 from playwright.sync_api import sync_playwright
 from host import Host
 
@@ -21,21 +21,25 @@ host = Host().start()
 def sq(n): return (ord(n[0]) - 97) + (int(n[1]) - 1) * 8
 
 class Phone:
-    def __init__(self, browser, name, storage=True):
-        self.name, self.errors, self.outside, self.sockets = name, [], [], []
+    def __init__(self, browser, name, storage=True, seed=None):
+        self.name, self.errors, self.outside, self.sockets, self.asked = name, [], [], [], []
         self.ctx = browser.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2, has_touch=True, is_mobile=True,
                                        permissions=['clipboard-read', 'clipboard-write'])
         if not storage:   # a phone that refuses to keep anything, as with cookies blocked
             self.ctx.add_init_script('''for (const k of ['localStorage', 'sessionStorage'])
                 Object.defineProperty(window, k, { get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });''')
+        if seed:          # what an earlier version of the app left on this phone, put there once before the app first opens
+            self.ctx.add_init_script('''try { if (!localStorage.getItem('cc.seeded')) { localStorage.setItem('cc.seeded', '1'); const kept = %s;
+                for (const k in kept) localStorage.setItem(k, JSON.stringify(kept[k])); } } catch (e) {}''' % json.dumps(seed))
         self.ctx.on('request', lambda r: None if r.url.startswith((host.home, 'blob:', 'data:')) else self.outside.append(r.url))
+        self.ctx.on('request', lambda r: self.asked.append(r.url) if 'version.json' in r.url else None)   # each look for a newer version
         self.page = self.ctx.new_page()
         self.page.on('console', lambda m: self.errors.append(m.text) if m.type == 'error' else None)
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))
         self.page.on('websocket', lambda ws: self.sockets.append(ws.url))
-    def open(self, url=None):
+    def open(self, url=None, relays=True):
         self.page.goto(url or host.home); self.page.wait_for_selector('.sq', timeout=5000)
-        self.page.evaluate('(list) => window.creatureChess.relays(list)', RELAYS)   # this machine's relays, not the public ones
+        if relays: self.page.evaluate('(list) => window.creatureChess.relays(list)', RELAYS)   # this machine's relays, not the public ones
     def tap(self, n): self.page.click(f'.sq[data-sq="{sq(n)}"]')
     def text(self, sel): return self.page.inner_text(sel).strip()
     def wait(self, js, ms=6000): self.page.wait_for_function(js, timeout=ms)
@@ -57,6 +61,9 @@ class Phone:
         self.page.wait_for_function('() => { const h = document.querySelector(".over h2"); return !!h && h.offsetParent !== null; }', timeout=ms)
         return self.text('.over h2')
 
+# A game as the first version of the app kept it: its second player is not around, and it is the pale side's move.
+OLD_REC = {'v': 1, 'code': 'K7M2QX', 'n': 1, 'pale': 'dddddddd01', 'dark': 'eeeeeeee02', 'hosts': [{'3': 'NE', '6': 'BU', '12': 'CR'}, {'52': 'CR'}],
+           'ready': [True, True], 'sv': [1, 1], 'moves': [[12, 28, 1, -1, None], [52, 36, 1, -1, None]], 'end': None}
 HERE = '() => document.getElementById("line-text").textContent.indexOf("is here") >= 0'
 JOINED = '() => { const r = window.creatureChess.room(); return !!r && !!r.dark; }'
 
@@ -73,6 +80,7 @@ with sync_playwright() as pw:
     try: browser = pw.chromium.launch()
     except Exception: browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome')
     A, B, C = Phone(browser, 'A', storage=False), Phone(browser, 'B'), Phone(browser, 'C')
+    D = F = None
     try:
         # ---- the start screen, and starting a game ----
         A.open()
@@ -103,15 +111,18 @@ with sync_playwright() as pw:
         check('each is told the other is here', True)
         check('the invite button goes away once the friend is in, and the code stays', not A.page.is_visible('#invite') and not B.page.is_visible('#invite') and B.text('#room-code') == code)
         check('both start with every creature on', len(A.room()['hosts'][0]) == 10 and len(A.room()['hosts'][1]) == 10, A.room()['hosts'])
+        check('a new game is under the new rules: the Burster in the e-pawn, the Crawler in the g-knight', A.room().get('v') == 2 and A.room().get('rules') == 2
+              and [A.room()['hosts'][0].get(k) for k in ('12', '6')] == ['BU', 'CR'] and [A.room()['hosts'][1].get(k) for k in ('52', '62')] == ['BU', 'CR'] and A.state().get('rv') == 2, A.room())
         check('both are asked to choose their creatures', A.text('#turn') == 'Choose your creatures' and B.text('#turn') == 'Choose your creatures', A.text('#turn'))
 
         # ---- choosing creatures: each sees the other's picks as they are made ----
-        A.tap('b1')   # the knight on b1 holds the Weaver; one tap changes it to the Burster
-        B.wait('() => window.creatureChess.room().hosts[0]["1"] === "BU"')
-        check('a pick shows up on the friend\'s phone', A.room()['hosts'][0].get('1') == 'BU' and '6' not in A.room()['hosts'][0], A.room()['hosts'][0])
+        A.tap('b1')   # the knight on b1 holds the Weaver; one tap changes it to the Crawler, which leaves the other knight
+        B.wait('() => window.creatureChess.room().hosts[0]["1"] === "CR"')
+        check('a pick shows up on the friend\'s phone', A.room()['hosts'][0].get('1') == 'CR' and '6' not in A.room()['hosts'][0], A.room()['hosts'][0])
+        check('and the phone says what was put there', 'Crawler' in A.text('#lore') and 'sleeps in this knight' in A.text('#lore'), A.text('#lore'))
         was = A.room(); A.tap('e7'); A.page.wait_for_timeout(300)
         check('tapping the friend\'s pieces changes nothing, and says why', A.room() == was and 'friend' in A.text('#lore').lower(), A.text('#lore'))
-        B.tap('g8')   # the dark knight on g8 holds the Burster; one tap takes it out
+        B.tap('g8')   # the dark knight on g8 holds the Crawler; one tap takes it out
         A.wait('() => !("62" in window.creatureChess.room().hosts[1])')
         check('and the other way round', '62' not in B.room()['hosts'][1])
         A.page.click('#ready')
@@ -163,7 +174,7 @@ with sync_playwright() as pw:
         A.turn('Choose your creatures'); A.page.wait_for_timeout(500)   # the pieces glide back to their squares
         check('Rematch starts a second game with the seats swapped', A.room()['pale'] == was['dark'] or A.room()['dark'] == was['pale'], A.room())
         check('the one who had the pale army now sees the board from the dark side', A.dark_at_bottom() and A.bottom_rows() == 'd' and not B.dark_at_bottom() and B.bottom_rows() == 'w', [A.bottom_rows(), B.bottom_rows()])
-        check('each keeps their own army on their new side', A.room()['hosts'][1].get('57') == 'BU' and A.room()['hosts'][1].get('62') == 'WV' and '6' not in A.room()['hosts'][0], A.room()['hosts'])
+        check('each keeps their own army on their new side', A.room()['hosts'][1].get('57') == 'CR' and A.room()['hosts'][1].get('62') == 'WV' and '6' not in A.room()['hosts'][0], A.room()['hosts'])
         check('the banner is gone and nobody is ready yet', not A.page.is_visible('.over') and A.room()['ready'] == [False, False])
 
         # ---- a third phone opens the invite link ----
@@ -173,6 +184,7 @@ with sync_playwright() as pw:
         check('and what to do if one of the seats is really its own', 'same way you joined' in C.text('#lore'), C.text('#lore'))
         C.tap('e2'); C.page.wait_for_timeout(300)
         check('and it cannot change anything', C.room() == A.room() == B.room())
+        check('but it can read about the pieces, as this game plays them', 'Burster' in C.text('#lore') and 'lives in this pawn' in C.text('#lore'), C.text('#lore'))
 
         # ---- game 2: a king is mated away from home, and its Lich rises on every phone ----
         A.page.click('#ready'); B.page.click('#ready')
@@ -228,10 +240,42 @@ with sync_playwright() as pw:
         check('when the starter opens the app again it is back at that game, with the friend in it and ready', not B.dark_at_bottom() and 'friend is ready' in B.text('#lore'), B.text('#lore'))
         B.wait(HERE); A.wait(HERE)
         check('and each sees the other is here again', True)
+
+        # ---- a phone that still holds what the first version of the app kept: a game in progress and its usual army ----
+        D = Phone(browser, 'D', seed={'cc.pid': 'dddddddd01', 'cc.at': 'friend', 'cc.relays': RELAYS, 'cc.army': {'12': 'CR', '6': 'BU', '3': 'NE'}, 'cc.room': {'code': 'K7M2QX', 'rec': OLD_REC}})
+        D.open(relays=False)
+        D.wait('() => { const r = window.creatureChess.room(); return !!r && r.moves.length === 2; }', 10000); D.turn('Your move.')
+        st = D.state()
+        check('a game kept by the first version opens as it was left, under the old rules', D.room() == OLD_REC and st.get('rv') == 1 and [st['b'][q]['h'] for q in (28, 6, 3)] == ['CR', 'BU', 'NE'], [D.room(), st.get('rv')])
+        check('the creature guide says this game is played by the old rules', D.page.is_visible('#old-rules'))
+        D.tap('e4'); D.page.wait_for_timeout(200)
+        check('its pieces are described the way that game plays them', 'Crawler' in D.text('#lore') and 'sleeps in this pawn' in D.text('#lore'), D.text('#lore'))
+        D.tap('g1'); D.tap('f3')
+        D.wait('() => window.creatureChess.room().moves.length === 3')
+        check('a move in it is written the old way, so a friend still on the first version can read it', D.room().get('v') == 1 and 'rules' not in D.room() and D.room()['moves'][2] == [6, 21, 0, -1, None], D.room())
+        D.page.click('#resign'); D.page.wait_for_timeout(150); D.page.click('#resign'); D.over()
+        D.page.click('#rematch'); D.wait('() => window.creatureChess.room().n === 2'); D.turn('Choose your creatures'); D.page.wait_for_timeout(500)
+        check('the rematch is a new game under the new rules, with the same squares special', D.room().get('v') == 2 and D.room().get('rules') == 2 and D.state().get('rv') == 2
+              and D.room()['hosts'] == [{'12': 'BU'}, {'52': 'BU', '59': 'NE', '62': 'CR'}], D.room())
+        check('and the note about the old rules is gone', not D.page.is_visible('#old-rules'))
+        D.page.click('#leave'); D.page.wait_for_timeout(300); D.page.click('#new-room')
+        D.wait('() => { const r = window.creatureChess.room(); return !!r && r.n === 1 && r.code !== "K7M2QX"; }', 10000)
+        check('the army kept from before comes along, renamed for the new rules', D.room()['hosts'][0] == {'3': 'NE', '6': 'CR', '12': 'BU'} and D.room().get('rules') == 2, D.room()['hosts'])
+
+        # ---- a game started by a version of the app newer than this one ----
+        subprocess.run(['node', str(SRC / 'test' / 'publish.js'), RELAYS[0], 'creaturechess/1/ZZZZ22/rec', json.dumps({'v': 3, 'code': 'ZZZZ22'})], check=True, timeout=20)
+        F = Phone(browser, 'F')
+        F.open(); F.page.click('#go-friend'); F.page.wait_for_timeout(3000)   # past the look for a newer version that every opening makes
+        before = len(F.asked)
+        F.page.fill('#join-code', 'ZZZZ22'); F.page.click('#join')
+        F.wait('() => document.getElementById("lore").textContent.indexOf("newer version") >= 0', 10000)
+        check('a game from a newer version is not opened, and the phone says what to do', F.room() is None and 'open it again' in F.text('#lore'), F.text('#lore'))
+        F.page.wait_for_timeout(600)
+        check('and it looks for that newer version straight away', len(F.asked) > before, [before, len(F.asked)])
     except Exception as e:
         here = [fr for fr in traceback.extract_tb(e.__traceback__) if fr.filename == __file__]
         check('the test ran to the end', False, f'line {here[0].lineno}: {here[0].line}  ({str(e).splitlines()[0]})')
-    for p in (A, B, C):
+    for p in [x for x in (A, B, C, D, F) if x]:
         check(f'phone {p.name}: no errors', not p.errors, p.errors[:3])
         check(f'phone {p.name}: talked only to this machine', not p.outside and all(u.startswith('ws://127.0.0.1:') for u in p.sockets), (p.outside + p.sockets)[:3])
         check(f'phone {p.name}: two connections each time it sat down at a game, no flurry of reconnecting', len(p.sockets) <= 12, len(p.sockets))

@@ -116,7 +116,7 @@ var Board = (function () {
         setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); fxAt('splash ' + (moverColor ? 'd' : 'w'), ev.sq, 500); }, 190);
       }
       else if (ev.e === 'wake' || ev.e === 'crack' || ev.e === 'turn' || ev.e === 'lich') flag(ev.sq, 'wake', 900);
-      else if (ev.e === 'rise' || ev.e === 'raise') flag(ev.sq, 'rise', 900);
+      else if (ev.e === 'rise' || ev.e === 'raise' || ev.e === 'thrall') flag(ev.sq, 'rise', 900);
       else if (ev.e === 'scream') fxAt('howl ' + (ev.c ? 'd' : 'w'), ev.sq, 650);
       else if (ev.e === 'egg') flag(ev.sq, 'born', 600);
     });

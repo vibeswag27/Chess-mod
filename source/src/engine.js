@@ -661,7 +661,7 @@
 
   var Engine = {
     W: W, B: B, NORMAL: NORMAL, DOUBLE: DOUBLE, EP: EP, CASTLE_K: CASTLE_K, CASTLE_Q: CASTLE_Q, PROMO: PROMO, SHOOT: SHOOT, SPRINT: SPRINT, HIT: HIT, LICH: LICH,
-    RULES: RULES, hostOf: hostOf, rehost: rehost, HOST_OF: HOST_OF, LEVELS: LEVELS, KN: KN, KG: KG,
+    RULES: RULES, hostOf: hostOf, rehost: rehost, LEVELS: LEVELS, KN: KN, KG: KG,
     mk: mk, start: start, fromFEN: fromFEN, fix: fix, frozen: frozen, attacked: attacked, inCheck: inCheck,
     genMoves: genMoves, make: make, legalMoves: legalMoves, perft: perft, key: key, bare: bare,
     evaluate: evaluate, think: think, isBurster: isBurster, isStone: isStone

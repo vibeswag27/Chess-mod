@@ -7,7 +7,7 @@ var Home = (function () {
   function toHome() {
     leave(); where = 'home'; store.set('cc.at', 'home'); plainAddress();
     epoch++; game = Home; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; busy = false;
+    phase = 'setup'; S = E.start(defaultHosts(), E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; busy = false;
     Board.promoHide(); Board.draw(S); refresh();
   }
   function toCpu() {

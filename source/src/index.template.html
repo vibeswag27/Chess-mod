@@ -203,6 +203,7 @@ button,input{touch-action:manipulation}
 .bestiary{margin-top:1.4rem}
 .bestiary h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .35rem}
 .bestiary > p{margin:0 0 .9rem;color:var(--ash);max-width:62ch}
+.bestiary > p.note{color:var(--bone);border-left:2px solid var(--wisp);padding-left:.75rem}
 .bestiary ul{list-style:none;margin:0;padding:0}
 .bestiary li{display:grid;grid-template-columns:4.4rem 1fr;gap:.95rem;align-items:start;padding:.85rem 0;border-top:1px solid var(--rule)}
 .bestiary .art{position:relative;width:4.4rem;height:4.4rem;background:var(--stone-b)}
@@ -214,17 +215,18 @@ button,input{touch-action:manipulation}
 <section class="bestiary" id="bestiary">
   <h2>What each creature does</h2>
   <p>Every creature starts the game asleep inside a normal piece, marked with a glow and a small sign. Until it wakes, that piece moves like any other.</p>
+  <p class="note" id="old-rules" hidden>This game began before the rules changed, so it is played by the old ones: the Crawler sleeps in a pawn, the Burster lives in a knight, the Broodmother leaves sleeping Crawlers, and the Necromancer raises one of her own side&rsquo;s dead, once. Your next game uses the rules below.</p>
   <ul>
-    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a pawn. Wakes the first time that pawn captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
+    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
     <li><div class="art" data-art="PA"></div><div><h3>Parasite</h3><p>Lives in a pawn and never changes shape.</p><p>The piece it captures switches sides instead of dying, and the Parasite is used up. Against a Gargoyle still in stone it only cracks the stone.</p></div></li>
     <li><div class="art" data-art="WR"></div><div><h3>Wraith</h3><p>Sleeps in a bishop. Wakes when that bishop is captured, by rising on the square the bishop started on, if that square is empty.</p><p>Glides along diagonals straight through other pieces.</p></div></li>
     <li><div class="art" data-art="BA"></div><div><h3>Banshee</h3><p>Sleeps in a bishop. Wakes the first time that bishop captures.</p><p>Moves like a bishop. Wherever it lands, its scream throws every enemy piece touching it one square back, if there is room. Kings hold their ground, and a pawn is never thrown onto an end row.</p></div></li>
     <li><div class="art" data-art="SP"></div><div><h3>Spitter</h3><p>Sleeps in a rook. Wakes the first time that rook captures.</p><p>Moves like a rook but never captures by moving. It kills in a straight line up to 3 squares away and stays where it is.</p></div></li>
     <li><div class="art" data-art="GA"></div><div><h3>Gargoyle</h3><p>Sleeps in a rook, under stone. Wakes the first time anything tries to capture it.</p><p>That first capture only cracks the stone, and the attacker stays where it was. After that it moves like a rook and can be captured normally.</p></div></li>
     <li><div class="art" data-art="WV"></div><div><h3>Weaver</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.</p></div></li>
-    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a knight and never changes shape.</p><p>Whatever captures it dies with it. A king cannot capture it. A Spitter can kill it safely from a distance.</p></div></li>
-    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a new sleeping Crawler on the square she left.</p></div></li>
-    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes at her first capture made while one of her side&rsquo;s dead can rise.</p><p>She raises the strongest piece her side has lost, as a plain piece on the square it started on, if that square is empty. She does it once, then moves like a queen.</p></div></li>
+    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a pawn.</p><p>Whatever captures it dies with it, en passant included. A king cannot capture it. A Spitter can kill it safely from a distance. If the pawn reaches the far row it promotes, and the Burster is gone.</p></div></li>
+    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a Burster pawn on the square she left.</p></div></li>
+    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes the first time the queen captures.</p><p>Moves like a queen. Every piece she captures rises on her side, on the square she just left, as a plain piece: a captured creature comes back as the ordinary piece it grew from. A Burster still kills her, and a sleeping Wraith still slips away to its own square.</p></div></li>
     <li><div class="art" data-art="LI"></div><div><h3>Lich</h3><p>Sleeps in the king. Wakes the first time that king is checkmated.</p><p>Instead of losing, the king rises on the square it started on and the game goes on. It works once, and only if that square is empty and not under attack.</p></div></li>
   </ul>
 </section>

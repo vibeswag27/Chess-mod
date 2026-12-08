@@ -26,11 +26,13 @@ function refresh() {
   game.chrome();
   turnEl.textContent = game.turnText();
   loreEl.innerHTML = note || game.hint();
+  var old = $('old-rules');   // the creature guide describes the newest rules; a game begun under older ones says so
+  if (old) old.hidden = !(S && (S.rv === 2 ? 2 : 1) < E.RULES);
   Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal, canMove: phase === 'play' && !!S && S.turn === me });
 }
 
 function describe(p, q) {
-  var text = p.h ? LORE['h' + p.h] : (LORE[p.t] || (whose(p.c, true) + NAME[p.t] + '.'));
+  var text = p.h ? lore('h' + p.h, p.t, S.rv) : (lore(p.t, p.t, S.rv) || (whose(p.c, true) + NAME[p.t] + '.'));
   if (phase === 'play') {
     if (E.frozen(S, q)) text += ' It is stuck in a Weaver’s web and cannot move.';
     else if (p.c === me && S.turn === me && !legal.some(function (m) { return m.f === q; })) text += ' It has no legal move right now.';
@@ -46,9 +48,10 @@ function tell(log, moverColor) {
     if (ev.e === 'wake') out.push(who + NAME[ev.t] + ' wakes.');
     else if (ev.e === 'rise') out.push(who + 'Wraith rises on its home square.');
     else if (ev.e === 'burst') out.push('The Burster bursts and takes its killer with it.');
-    else if (ev.e === 'egg') out.push(who + 'Broodmother leaves a sleeping Crawler behind.');
+    else if (ev.e === 'egg') out.push(who + 'Broodmother leaves ' + (ev.h === 'BU' ? 'a Burster pawn' : 'a sleeping Crawler') + ' behind.');
     else if (ev.e === 'scream') { if (ev.n) out.push(who + 'Banshee screams and throws ' + (ev.n === 1 ? 'a piece' : ev.n + ' pieces') + ' back.'); }
     else if (ev.e === 'raise') out.push(who + 'Necromancer raises one of ' + whose(ev.c) + 'dead.');
+    else if (ev.e === 'thrall') out.push(who + 'Necromancer raises the ' + NAME[ev.t] + ' she captured. It is on ' + whose(ev.c) + 'side now.');
     else if (ev.e === 'lich') out.push(who + 'Lich rises on its starting square.');
     else if (ev.e === 'crack') out.push('The stone cracks and ' + whose(ev.c) + 'Gargoyle wakes.');
     else if (ev.e === 'turn') out.push(who + 'Parasite takes over ' + whose(1 - ev.c) + 'piece.');

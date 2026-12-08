@@ -14,8 +14,11 @@ var Friend = (function () {
   var shown = [], shownN = 0;            // the moves of the record that are on the board, and of which game
   var here = [], up = -1, failed = false, rising = false, result = '', armed = null, lastArmy = null;
   var lost = false;                      // a move made on this phone could not be written into the record
+  var behind = false;                    // a record from a newer version of the app has turned up for this game
+  var NEWER = 'Your friend is on a newer version of the app, and this one cannot follow their game. Close the app and open it again to update.';
 
-  function fullArmy() { return { 12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI' }; }
+  // Every creature on, for the pale side, in the names of the given rule set. (Written here in those of the second.)
+  function fullArmy(rules) { return E.rehost({ 12: 'BU', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'CR', 5: 'BA', 3: 'BM', 4: 'LI' }, 2, rules); }
   function mirror(h) { var o = {}; for (var k in h) o[+k ^ 56] = h[k]; return o; }
   function myId() {
     if (pid) return pid;
@@ -23,11 +26,17 @@ var Friend = (function () {
     if (typeof pid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(pid)) { pid = Record.code() + Record.code(); store.set('cc.pid', pid); }
     return pid;
   }
-  // The creatures this phone played with last time, written for the pale side; all of them the first time.
-  function army() {
-    var a = lastArmy || store.get('cc.army', null) || fullArmy();
-    var probe = Record.setHosts(Record.create('AAAAAA', myId()), 0, a);
-    return probe.sv[0] === 1 ? probe.hosts[0] : fullArmy();
+  // The creatures this phone played with last time, written for the pale side in the names of the given rule set;
+  // all of them the first time. They are kept as { rules, hosts }. The first version of the app kept the picks
+  // bare, and those are in the names of the first rule set.
+  function army(rules) {
+    var kept = lastArmy || store.get('cc.army', null), a = null;
+    if (kept && typeof kept === 'object') {
+      var tagged = !!kept.hosts && typeof kept.hosts === 'object' && typeof kept.rules === 'number';
+      a = E.rehost(tagged ? kept.hosts : kept, tagged ? kept.rules : 1, rules);
+    }
+    var probe = a ? Record.setHosts(Record.create('AAAAAA', myId(), rules), 0, a) : null;
+    return probe && probe.sv[0] === 1 ? probe.hosts[0] : fullArmy(rules);
   }
   function recall() {
     if (read) return;
@@ -69,9 +78,13 @@ var Friend = (function () {
   }
   // A copy of the record has arrived. Take whatever of it is further along than ours.
   function onRecord(obj) {
+    if (Record.later(obj) && !behind) {   // this phone's app is too old to read that game: say so, and go and get the newer one
+      behind = true; if (at) refresh();
+      checkForUpdate();
+    }
     var merged = Record.merge(rec, obj), id = myId();
     if (!merged || merged.code !== code) return;
-    if (Record.seat(merged, id) < 0 && merged.dark === null) merged = Record.setHosts(Record.claim(merged, id), 1, mirror(army())); // the second seat is free: sit down, with this phone's usual army
+    if (Record.seat(merged, id) < 0 && merged.dark === null) merged = Record.setHosts(Record.claim(merged, id), 1, mirror(army(Record.rules(merged)))); // the second seat is free: sit down, with this phone's usual army
     if (Record.same(merged, rec)) return;
     rec = merged; keep();
     if (Record.seat(rec, id) >= 0) net.send(rec);
@@ -107,7 +120,7 @@ var Friend = (function () {
   }
   function looking() {
     epoch++; busy = false; rising = false; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start({}); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; shown = []; shownN = 0;
+    phase = 'setup'; S = E.start({}, E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; shown = []; shownN = 0;
     Board.promoHide(); Board.draw(S); refresh();
   }
   function choosing(r) {
@@ -177,9 +190,9 @@ var Friend = (function () {
     for (k in rec.hosts[me]) mine[k] = rec.hosts[me][k];
     var next = cycleHost(mine, S, q), changed = Record.setHosts(rec, me, mine);
     if (next === undefined || Record.same(changed, rec)) { note = describe(p, q); refresh(); return; }
-    lastArmy = me === 1 ? mirror(mine) : mine; store.set('cc.army', lastArmy);
+    lastArmy = { rules: Record.rules(rec), hosts: me === 1 ? mirror(mine) : mine }; store.set('cc.army', lastArmy);
     change(changed);
-    note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
+    note = next ? lore('h' + next, p.t, Record.rules(rec)) : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
     refresh();
   }
   function turnText() {
@@ -196,6 +209,7 @@ var Friend = (function () {
   function hint() {
     if (view === 'lobby') return 'One of you starts a game and sends the other the code. The other joins with it.';
     if (failed) return 'The part of the app that links two phones did not load. Check your connection, then tap Menu and try again.';
+    if (behind) return NEWER;
     if (!rec) return 'This can take a few seconds. If nothing shows up, check the code, or ask your friend to open the game on their phone.';
     if (phase === 'setup') {
       if (me < 0) return WATCHING;
@@ -234,13 +248,13 @@ var Friend = (function () {
   // ---------- buttons ----------
   function enter(c, record) {
     view = 'room'; code = c; rec = record; keep(); setHash(c);
-    shown = []; shownN = 0; lost = false; note = ''; disarm();
+    shown = []; shownN = 0; lost = false; behind = false; note = ''; disarm();
     connect();
     sync(true);
   }
   function lobby() {
     view = 'lobby'; epoch++; busy = false; rising = false; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = '';
+    phase = 'setup'; S = E.start(defaultHosts(), E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = '';
     Board.promoHide(); Board.draw(S); refresh();
     library(function () {});                       // fetch the linking library now, so that starting or joining does not wait for it
   }
@@ -255,7 +269,7 @@ var Friend = (function () {
   // Forget this game and go back to starting or joining one.
   function leave() {
     if (net) net.leave();
-    code = null; rec = null; keep(); setHash(null); disarm();
+    code = null; rec = null; behind = false; keep(); setHash(null); disarm();
     lobby();
   }
   function copy(text, done) {
@@ -277,7 +291,7 @@ var Friend = (function () {
     });
   }
   function wire() {
-    $('new-room').addEventListener('click', function () { var c = Record.code(); enter(c, Record.setHosts(Record.create(c, myId()), 0, army())); });
+    $('new-room').addEventListener('click', function () { var c = Record.code(); enter(c, Record.setHosts(Record.create(c, myId()), 0, army(E.RULES))); });
     $('join-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var c = Record.cleanCode($('join-code').value);

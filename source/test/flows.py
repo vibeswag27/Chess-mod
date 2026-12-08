@@ -1,5 +1,5 @@
 # Checks the screen flows that the first run did not reach: promotion, checkmate, play again, take back.
-import pathlib, json
+import pathlib, json, sys
 from playwright.sync_api import sync_playwright
 root = pathlib.Path(__file__).resolve().parent.parent
 src = (root / 'dist' / 'index.html').as_uri()
@@ -98,5 +98,55 @@ with sync_playwright() as p:
             page.wait_for_function('() => window.creatureChess.state().turn === 0 && document.getElementById("turn").textContent.indexOf("thinking") < 0', timeout=15000)
             page.wait_for_timeout(350)
         res[lvl + '_plies'] = page.evaluate('() => (window.creatureChess.state().full - 1) * 2')
+
+    # ---- the second rule set: positions that carry rv 2 ----
+    quiet = '() => window.creatureChess.state().turn === 0 && document.getElementById("turn").textContent.indexOf("thinking") < 0'
+    LOAD2 = LOAD.replace('nid: id })', 'nid: id, rv: 2 })')
+    page.evaluate(LOAD, [['a1', 0, 'K'], ['h8', 1, 'K'], ['d1', 0, 'Q', 'NE'], ['d5', 1, 'R'], ['a7', 1, 'P']]); page.wait_for_timeout(300)
+    res['guide_note_old_rules'] = page.is_visible('#old-rules')
+    page.evaluate(LOAD2, [['a1', 0, 'K'], ['h8', 1, 'K'], ['d1', 0, 'Q', 'NE'], ['d5', 1, 'R'], ['a7', 1, 'P']]); page.wait_for_timeout(300)
+    res['guide_note_new_rules'] = page.is_visible('#old-rules')
+    tap(page, 'd1'); page.wait_for_timeout(150); res['r2_sleeping_necromancer'] = page.inner_text('#lore')
+    tap(page, 'd5'); page.wait_for_timeout(400)
+    res['r2_necromancer'] = page.evaluate('() => { const s = window.creatureChess.state(); return [s.rv, s.b[35] && s.b[35].t, s.b[3] && (s.b[3].t + s.b[3].c + (s.b[3].h || ""))]; }')
+    res['r2_necromancer_note'] = page.inner_text('#lore')
+    page.wait_for_function(quiet, timeout=15000); page.wait_for_timeout(400)
+    page.evaluate(LOAD2, [['a1', 0, 'K'], ['h8', 1, 'K'], ['d1', 0, 'BM'], ['d5', 1, 'P'], ['a7', 1, 'P']]); page.wait_for_timeout(300)
+    tap(page, 'd1'); page.wait_for_timeout(150); res['r2_broodmother'] = page.inner_text('#lore')
+    tap(page, 'd5'); page.wait_for_timeout(400)
+    res['r2_brood'] = page.evaluate('() => { const s = window.creatureChess.state(); return s.b[3] && (s.b[3].t + s.b[3].c + (s.b[3].h || "")); }')
+    res['r2_brood_note'] = page.inner_text('#lore')
+    page.wait_for_function(quiet, timeout=15000); page.wait_for_timeout(400)
+    tap(page, 'd1'); page.wait_for_timeout(150); res['r2_burster_pawn'] = page.inner_text('#lore')
+
+    # ---- the page reopened with what the first version of it had saved: a game in progress, no rules number anywhere ----
+    snap = page.evaluate('''() => { const E = Engine, hosts = { 12: 'CR', 6: 'BU', 3: 'NE', 52: 'CR' };
+      let s0 = E.start(hosts, 1), s1 = E.legalMoves(s0).find(m => m.f === 12 && m.t === 28).ns, s2 = E.legalMoves(s1).find(m => m.f === 52 && m.t === 36).ns;
+      const bare = s => { const c = JSON.parse(JSON.stringify(s)); delete c.rv; return c; };
+      return { mode: 'play', hosts, level: 'normal', hist: [bare(s0), bare(s1), bare(s2)] }; }''')
+    ctx2 = browser.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=2, has_touch=True, is_mobile=True)
+    ctx2.add_init_script('window.claude = { hot: { data: %s } };' % json.dumps(snap))
+    p2 = ctx2.new_page()
+    p2.on('console', lambda m: errors.append(m.text) if m.type == 'error' and 'ERR_TUNNEL' not in m.text else None)
+    p2.on('pageerror', lambda e: errors.append(str(e)))
+    p2.goto(src); p2.wait_for_timeout(700)
+    res['first_version_snapshot'] = p2.evaluate('() => { const s = window.creatureChess.state(), h = q => s.b[q] && s.b[q].h; return [s.rv, h(28), h(6), s.turn, document.getElementById("turn").textContent]; }') + [p2.is_visible('#old-rules')]
+    p2.click('#newgame'); p2.wait_for_timeout(300)
+    res['first_version_snapshot_next_game'] = p2.evaluate('() => { const s = window.creatureChess.state(), h = q => s.b[q] && s.b[q].h; return [s.rv, h(12), h(6), h(3), h(52)]; }') + [p2.is_visible('#old-rules')]
     browser.close()
 print(json.dumps(res, indent=1)); print('errors:', errors if errors else 'none')
+# What the second rule set must show. (The earlier entries are read by eye and compared with the last run.)
+must = {
+    'guide_note_old_rules': True, 'guide_note_new_rules': False,
+    'r2_necromancer': [2, 'NE', 'R0'], 'r2_brood': 'P0BU',
+    'first_version_snapshot': [1, 'CR', 'BU', 0, 'Your move.', True],
+    'first_version_snapshot_next_game': [2, 'BU', 'CR', 'NE', 'BU', False],
+}
+said = {
+    'r2_sleeping_necromancer': ['Necromancer', 'every piece she captures rises on her side'],
+    'r2_necromancer_note': ['Necromancer wakes', 'raises the rook she captured', 'on your side now'],
+    'r2_broodmother': ['Burster pawn'], 'r2_brood_note': ['leaves a Burster pawn behind'], 'r2_burster_pawn': ['Burster', 'lives in this pawn'],
+}
+wrong = [k for k in must if res.get(k) != must[k]] + [k for k in said if not all(w in (res.get(k) or '') for w in said[k])]
+for k in wrong: print('FAIL ', k, '->', res.get(k))
+sys.exit(1 if wrong or errors else 0)
