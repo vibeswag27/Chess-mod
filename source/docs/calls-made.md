@@ -115,3 +115,55 @@ ends with what it costs if the call was the wrong one.
   tested, but it shows the kind of thing a single pair of eyes can miss.
 - **A real iPhone.** The screens were checked in a phone-sized Chrome. The home-screen name fitting
   under the icon, the share sheet and the notch spacing were not seen on a device.
+
+## The second rule set (8 December 2026)
+
+The owner asked for three changes: the Crawler and the Burster trade places, the Broodmother's eggs
+become exploding pawns, and the Necromancer raises every piece she captures. The design is in
+`docs/superpowers/specs/2026-12-08-second-rule-set-design.md`. Calls made along the way:
+
+- **Built without a typed "go".** He asked for each change in his own words and a question about the
+  Necromancer had gone unanswered twice, so the summary was sent to him and the build started, with
+  the offer to change anything before it went live.
+- **Which Necromancer.** Of the two readings offered, he never picked. His words ("raise every piece it
+  captures") describe the first: what she captures rises on her side. Her old one-time power is gone.
+- **What she raises is plain.** A creature comes back as the ordinary piece it grew from, and a piece
+  with a creature asleep in it comes back without it. Otherwise she would be a way to collect Crawlers,
+  which is the problem the swap set out to fix.
+- **When nothing rises.** A Burster kills her; a sleeping Wraith slips away to its own square; stone
+  only cracks; and a pawn does not rise if she left from the far back row, where a pawn cannot stand.
+- **A Burster pawn that reaches the far row promotes,** by walking or capturing, and the Burster is gone.
+- **Pawns may still promote to a Crawler.** He asked for that earlier and it is rare.
+- **Games already going keep the old rules to their end.** Every game carries the number of the rule
+  set it began under. Nothing kept on a phone by the first version carries one, so all of it is rules 1.
+- **A rematch, "Play again" and "New game" move on to the new rules,** with Crawler and Burster picks
+  renamed so the same squares stay special. Taking a move back stays in the game and its rules.
+- **A new-rules game is written in a second form of the record** that the first version of the app
+  refuses outright. In the first form it would have dropped the rules number and read the game as an
+  old-rules one. So a phone still on the first version cannot join a new-rules game until it updates,
+  which it does when the app is opened or brought back to the front.
+- **If two phones on different versions both tap Rematch,** the game is played under the old rules,
+  so the phone that has not updated is not locked out.
+- **The creature guide describes the new rules.** While an old-rules game is on the table it carries a
+  note saying so, and tapping a piece always describes it as that game plays it.
+- **How the computer values the changed pieces** under the new rules was set by judgment, not tuned:
+  a Burster adds 50 to a pawn (110 to a knight under the old rules), the Broodmother is 980 (1040),
+  the Necromancer 1050 asleep or awake (1040 and 900).
+- **One earlier test expectation was rewritten:** the record test that said a rematch keeps the first
+  form. Every other earlier test passes untouched, with the old rules asked for by number.
+
+Left alone:
+
+- A phone on the first version that never heard how a game ended (it was offline for the resignation
+  or the last move, and its friend has already started the next game under the new rules) goes on
+  showing that game as unfinished until it updates.
+- The message for a friend on a newer version of the app cannot be seen in real use until there is a
+  version after this one. It was tested with a made-up record.
+
+Not checked:
+
+- **Two real phones on different versions.** The first version's own code was run beside the new code
+  in the tests, including 300 random storms of late and lost copies, but not on two devices.
+- **Balance.** The Necromancer is now the strongest piece in the game by a distance. That is what was
+  asked for; nobody has played enough games to say whether it is too much.
+- **A second reviewer.** As before, the final review was the author's own.

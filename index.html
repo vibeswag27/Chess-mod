@@ -219,6 +219,7 @@ button,input{touch-action:manipulation}
 .bestiary{margin-top:1.4rem}
 .bestiary h2{font:700 1.7rem/1.1 var(--display);margin:0 0 .35rem}
 .bestiary > p{margin:0 0 .9rem;color:var(--ash);max-width:62ch}
+.bestiary > p.note{color:var(--bone);border-left:2px solid var(--wisp);padding-left:.75rem}
 .bestiary ul{list-style:none;margin:0;padding:0}
 .bestiary li{display:grid;grid-template-columns:4.4rem 1fr;gap:.95rem;align-items:start;padding:.85rem 0;border-top:1px solid var(--rule)}
 .bestiary .art{position:relative;width:4.4rem;height:4.4rem;background:var(--stone-b)}
@@ -230,17 +231,18 @@ button,input{touch-action:manipulation}
 <section class="bestiary" id="bestiary">
   <h2>What each creature does</h2>
   <p>Every creature starts the game asleep inside a normal piece, marked with a glow and a small sign. Until it wakes, that piece moves like any other.</p>
+  <p class="note" id="old-rules" hidden>This game began before the rules changed, so it is played by the old ones: the Crawler sleeps in a pawn, the Burster lives in a knight, the Broodmother leaves sleeping Crawlers, and the Necromancer raises one of her own side&rsquo;s dead, once. Your next game uses the rules below.</p>
   <ul>
-    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a pawn. Wakes the first time that pawn captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
+    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a pawn.</p><p>Whatever captures it dies with it, en passant included. A king cannot capture it. A Spitter can kill it safely from a distance. If the pawn reaches the far row it promotes, and the Burster is gone.</p></div></li>
     <li><div class="art" data-art="PA"></div><div><h3>Parasite</h3><p>Lives in a pawn and never changes shape.</p><p>The piece it captures switches sides instead of dying, and the Parasite is used up. Against a Gargoyle still in stone it only cracks the stone.</p></div></li>
     <li><div class="art" data-art="WR"></div><div><h3>Wraith</h3><p>Sleeps in a bishop. Wakes when that bishop is captured, by rising on the square the bishop started on, if that square is empty.</p><p>Glides along diagonals straight through other pieces.</p></div></li>
     <li><div class="art" data-art="BA"></div><div><h3>Banshee</h3><p>Sleeps in a bishop. Wakes the first time that bishop captures.</p><p>Moves like a bishop. Wherever it lands, its scream throws every enemy piece touching it one square back, if there is room. Kings hold their ground, and a pawn is never thrown onto an end row.</p></div></li>
     <li><div class="art" data-art="SP"></div><div><h3>Spitter</h3><p>Sleeps in a rook. Wakes the first time that rook captures.</p><p>Moves like a rook but never captures by moving. It kills in a straight line up to 3 squares away and stays where it is.</p></div></li>
     <li><div class="art" data-art="GA"></div><div><h3>Gargoyle</h3><p>Sleeps in a rook, under stone. Wakes the first time anything tries to capture it.</p><p>That first capture only cracks the stone, and the attacker stays where it was. After that it moves like a rook and can be captured normally.</p></div></li>
     <li><div class="art" data-art="WV"></div><div><h3>Weaver</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.</p></div></li>
-    <li><div class="art" data-art="BU"></div><div><h3>Burster</h3><p>Lives in a knight and never changes shape.</p><p>Whatever captures it dies with it. A king cannot capture it. A Spitter can kill it safely from a distance.</p></div></li>
-    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a new sleeping Crawler on the square she left.</p></div></li>
-    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes at her first capture made while one of her side&rsquo;s dead can rise.</p><p>She raises the strongest piece her side has lost, as a plain piece on the square it started on, if that square is empty. She does it once, then moves like a queen.</p></div></li>
+    <li><div class="art" data-art="CR"></div><div><h3>Crawler</h3><p>Sleeps in a knight. Wakes the first time that knight captures.</p><p>Jumps like a knight, then may jump a second time. It can capture on both jumps, so it threatens anything within two jumps, kings included. Any pawn that reaches the far row may also become a Crawler.</p></div></li>
+    <li><div class="art" data-art="BM"></div><div><h3>Broodmother</h3><p>Sleeps in the queen. Wakes the first time the queen captures.</p><p>Moves like a queen. Each capture leaves a Burster pawn on the square she left.</p></div></li>
+    <li><div class="art" data-art="NE"></div><div><h3>Necromancer</h3><p>Sleeps in the queen, in place of the Broodmother. Wakes the first time the queen captures.</p><p>Moves like a queen. Every piece she captures rises on her side, on the square she just left, as a plain piece: a captured creature comes back as the ordinary piece it grew from. A Burster still kills her, and a sleeping Wraith still slips away to its own square.</p></div></li>
     <li><div class="art" data-art="LI"></div><div><h3>Lich</h3><p>Sleeps in the king. Wakes the first time that king is checkmated.</p><p>Instead of losing, the king rises on the square it started on and the game goes on. It works once, and only if that square is empty and not under attack.</p></div></li>
   </ul>
 </section>
@@ -254,13 +256,35 @@ button,input{touch-action:manipulation}
    A sleeping creature is a normal piece with h set to the creature it holds.
    A king holding a Lich has h 'LI'; once the Lich has risen the king's h is 'LX'.
    home is the square a piece started the game on (-1 if it was made during the game);
-   gy lists the starting squares of pieces that have died. */
+   gy lists the starting squares of pieces that have died.
+   rv is the rule set the game is played under, for its whole length (a position without one is rules 1):
+     1  the Crawler sleeps in a pawn, the Burster lives in a knight, the Broodmother leaves sleeping
+        Crawlers, and the Necromancer raises one of her own side's dead, once;
+     2  the Crawler sleeps in a knight, the Burster lives in a pawn, the Broodmother leaves Burster pawns,
+        and the Necromancer turns every piece she captures. */
 (function (root) {
   'use strict';
 
   var W = 0, B = 1;
   var NORMAL = 0, DOUBLE = 1, EP = 2, CASTLE_K = 3, CASTLE_Q = 4, PROMO = 5, SHOOT = 6, SPRINT = 7, HIT = 8, LICH = 9;
+  var RULES = 2; // the newest rule set
   var HOST_OF = { CR: 'P', PA: 'P', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BU: 'N', BM: 'Q', NE: 'Q', LI: 'K' };
+  var HOST_OF2 = { CR: 'N', PA: 'P', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BU: 'P', BM: 'Q', NE: 'Q', LI: 'K' };
+  // Which piece each creature may sleep in under a rule set.
+  function hostOf(rv) { return rv === 2 ? HOST_OF2 : HOST_OF; }
+  // The same picks written for another rule set. Between 1 and 2 the Crawler and the Burster trade names,
+  // so the squares a player made special stay special.
+  function rehost(hosts, from, to) {
+    var out = {}, swap = (from === 2) !== (to === 2);
+    for (var k in hosts) {
+      if (!Object.prototype.hasOwnProperty.call(hosts, k)) continue;
+      var h = hosts[k];
+      out[k] = !swap ? h : (h === 'CR' ? 'BU' : (h === 'BU' ? 'CR' : h));
+    }
+    return out;
+  }
+  // Rules 2: what a Necromancer's capture comes back as. The plain piece it was, or the one it grew from.
+  var PLAIN = { P: 'P', N: 'N', B: 'B', R: 'R', Q: 'Q', CR: 'N', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BM: 'Q', NE: 'Q' };
   var BACK = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
   var RANKV = { Q: 5, R: 4, B: 3, N: 2, P: 1, K: 0 };
   // what stood on a starting square at the beginning of the game
@@ -292,12 +316,13 @@ button,input{touch-action:manipulation}
 
   function mk(id, c, t, h, home) { return { id: id, c: c, t: t, h: h || null, home: home === undefined ? -1 : home }; }
   function mv(f, t, k, cap, m, p, cap2) { return { f: f, t: t, k: k, m: m === undefined ? -1 : m, p: p || null, cap: cap || null, cap2: cap2 || null, ns: null, o: 0 }; }
-  function isBurster(p) { return p.t === 'N' && p.h === 'BU'; }
+  function isBurster(p) { return p.h === 'BU'; } // in a knight under rules 1, in a pawn under rules 2
   function isStone(p) { return p.t === 'R' && p.h === 'GA'; } // a Gargoyle that has not been cracked yet
 
   // ---------- setup ----------
-  function start(hosts) {
-    var b = [], id = 1, i;
+  // hosts: square -> creature, in the names of rule set rv. Without rv the game is under rules 1.
+  function start(hosts, rv) {
+    var b = [], id = 1, i, table = hostOf(rv);
     for (i = 0; i < 64; i++) b.push(null);
     for (i = 0; i < 8; i++) {
       b[i] = mk(id++, W, BACK[i], null, i); b[8 + i] = mk(id++, W, 'P', null, 8 + i);
@@ -306,11 +331,11 @@ button,input{touch-action:manipulation}
     if (hosts) {
       for (var key in hosts) {
         var sq = +key, h = hosts[key], p = b[sq];
-        if (!p || !h || HOST_OF[h] !== p.t) continue;
+        if (!p || !h || table[h] !== p.t) continue;
         b[sq] = mk(p.id, p.c, p.t, h, sq);
       }
     }
-    return { b: b, turn: W, cr: 15, ep: -1, half: 0, full: 1, k: [4, 60], nwv: 0, ncr: 0, pc: true, gy: [], nid: id };
+    return { b: b, turn: W, cr: 15, ep: -1, half: 0, full: 1, k: [4, 60], nwv: 0, ncr: 0, pc: true, gy: [], nid: id, rv: rv === 2 ? 2 : 1 };
   }
 
   // Standard pieces only; used by the tests.
@@ -333,7 +358,7 @@ button,input{touch-action:manipulation}
     if (cs.indexOf('k') >= 0) cr |= 4; if (cs.indexOf('q') >= 0) cr |= 8;
     var ep = -1;
     if (parts[3] && parts[3] !== '-') ep = (parts[3].charCodeAt(0) - 97) + (+parts[3][1] - 1) * 8;
-    return { b: b, turn: parts[1] === 'b' ? B : W, cr: cr, ep: ep, half: +(parts[4] || 0), full: +(parts[5] || 1), k: k, nwv: 0, ncr: 0, pc: false, gy: [], nid: id };
+    return { b: b, turn: parts[1] === 'b' ? B : W, cr: cr, ep: ep, half: +(parts[4] || 0), full: +(parts[5] || 1), k: k, nwv: 0, ncr: 0, pc: false, gy: [], nid: id, rv: 1 };
   }
 
   // Rebuilds the bookkeeping (king squares, creature counts) from the board itself.
@@ -352,6 +377,7 @@ button,input{touch-action:manipulation}
     s.nwv = nwv; s.ncr = ncr;
     if (s.pc === undefined) s.pc = true; // pawns may promote to Crawlers
     if (!s.gy) s.gy = [];
+    if (s.rv !== 2) s.rv = 1; // kept before games carried their rules: the first rule set
     if (!(s.nid > top)) s.nid = top + 1;
     return s;
   }
@@ -446,7 +472,8 @@ button,input{touch-action:manipulation}
               if (q.c !== them) continue;
               if (isStone(q)) { if (!capsOnly) out.push(mv(f, t, HIT)); }
               // A sleeping Crawler hatches and a Parasite moves in, so neither promotes by capturing.
-              else if (promoRank && !p.h && !isBurster(q)) { for (i = 0; i < promos.length; i++) out.push(mv(f, t, PROMO, q, -1, promos[i])); }
+              // A Burster pawn does, and what it becomes holds no Burster.
+              else if (promoRank && p.h !== 'CR' && p.h !== 'PA' && !isBurster(q)) { for (i = 0; i < promos.length; i++) out.push(mv(f, t, PROMO, q, -1, promos[i])); }
               else out.push(mv(f, t, NORMAL, q));
             } else if (t === s.ep) {
               out.push(mv(f, t, EP, b[t - up]));
@@ -553,6 +580,7 @@ button,input{touch-action:manipulation}
     var b = s.b.slice(), pc = b[m.f], us = pc.c, k = m.k;
     var cr = s.cr, ep = -1, half = s.half + 1, nid = s.nid, nwv = s.nwv, ncr = s.ncr;
     var kw = s.k[0], kb = s.k[1], dead = [], gy = s.gy, raiser = -1;
+    var two = s.rv === 2, turned = null; // turned: what a rules-2 Necromancer has just captured
     function crack(q) { var g = b[q]; b[q] = mk(g.id, g.c, 'GA', null, g.home); half = 0; if (log) log.push({ e: 'crack', sq: q, c: g.c }); }
 
     if (k === HIT) {
@@ -590,18 +618,23 @@ button,input{touch-action:manipulation}
         } else {
           dead.push(victim);
           var h = mover.h;
-          if (h === 'CR' && mover.t === 'P') { mover = mk(mover.id, us, 'CR', null, mover.home); ncr++; }
+          if (h === 'CR' && (mover.t === 'P' || mover.t === 'N')) { mover = mk(mover.id, us, 'CR', null, mover.home); ncr++; } // a pawn under rules 1, a knight under rules 2
           else if (h === 'SP' && mover.t === 'R') mover = mk(mover.id, us, 'SP', null, mover.home);
           else if (h === 'WV' && mover.t === 'N') { mover = mk(mover.id, us, 'WV', null, mover.home); nwv++; }
           else if (h === 'BM' && mover.t === 'Q') mover = mk(mover.id, us, 'BM', null, mover.home);
           else if (h === 'BA' && mover.t === 'B') mover = mk(mover.id, us, 'BA', null, mover.home);
-          else if (h === 'NE' && mover.t === 'Q') raiser = d1; // she wakes only if somebody can rise
+          else if (h === 'NE' && mover.t === 'Q') {
+            if (two) mover = mk(mover.id, us, 'NE', null, mover.home); // rules 2: her first capture wakes her
+            else raiser = d1;                                         // rules 1: she wakes only if somebody can rise
+          }
           if (log) { log.push({ e: 'eat', sq: d1 }); if (mover !== pc) log.push({ e: 'wake', sq: d1, t: mover.t, c: us }); }
           b[d1] = mover;
           if (mover.t === 'BM' && (m.f >> 3) !== (us === W ? 7 : 0)) {
-            b[m.f] = mk(nid++, us, 'P', 'CR');
-            if (log) log.push({ e: 'egg', sq: m.f, c: us });
+            // The Broodmother leaves a pawn behind: a sleeping Crawler under rules 1, a Burster under rules 2.
+            b[m.f] = mk(nid++, us, 'P', two ? 'BU' : 'CR');
+            if (log) log.push({ e: 'egg', sq: m.f, c: us, h: two ? 'BU' : 'CR' });
           }
+          else if (two && mover.t === 'NE') turned = victim; // it rises for her below, once the dead have settled
         }
       } else {
         b[d1] = mover;
@@ -651,6 +684,7 @@ button,input{touch-action:manipulation}
       else if (gone.t === 'CR') ncr--;
       if (gone.t === 'B' && gone.h === 'WR' && b[gone.home] === null) {
         b[gone.home] = mk(gone.id, gone.c, 'WR', null, gone.home);
+        if (gone === turned) turned = null; // it got away: there is nothing for a Necromancer to raise
         if (log) log.push({ e: 'rise', sq: gone.home, c: gone.c });
       } else if (gone.home >= 0 && gy.indexOf(gone.home) < 0) {
         if (gy === s.gy) gy = gy.slice();
@@ -674,9 +708,18 @@ button,input{touch-action:manipulation}
         if (log) { log.push({ e: 'wake', sq: raiser, t: 'NE', c: us }); log.push({ e: 'raise', sq: hs, c: us }); }
       }
     }
+    // Rules 2: what a Necromancer captured rises on her side, as a plain piece, on the square she left.
+    // A pawn does not rise on the far back row, where a pawn cannot stand.
+    if (turned) {
+      var tt = PLAIN[turned.t];
+      if (tt && b[m.f] === null && !(tt === 'P' && (m.f >> 3) === (us === W ? 7 : 0))) {
+        b[m.f] = mk(nid++, us, tt, null);
+        if (log) log.push({ e: 'thrall', sq: m.f, t: tt, c: us });
+      }
+    }
     if (k !== HIT) cr &= CRM[m.f]; // a piece that only struck stone has not moved
     cr &= CRM[m.t];
-    return { b: b, turn: 1 - us, cr: cr, ep: ep, half: half, full: s.full + us, k: [kw, kb], nwv: nwv, ncr: ncr, pc: s.pc, gy: gy, nid: nid };
+    return { b: b, turn: 1 - us, cr: cr, ep: ep, half: half, full: s.full + us, k: [kw, kb], nwv: nwv, ncr: ncr, pc: s.pc, gy: gy, nid: nid, rv: two ? 2 : 1 };
   }
 
   function legalMoves(s, capsOnly) {
@@ -724,6 +767,15 @@ button,input{touch-action:manipulation}
   // ---------- computer opponent ----------
   var VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0, CR: 950, WR: 480, SP: 560, WV: 500, BM: 1040, GA: 500, BA: 470, NE: 900 };
   var HV = { CR: 220, PA: 150, WR: 160, BA: 110, SP: 40, GA: 180, WV: 80, BU: 110, BM: 120, NE: 140 };
+  // Rules 2: a Burster adds less to a pawn than to a knight, the Broodmother's brood is weaker, and the
+  // Necromancer, asleep or awake, is worth more than a queen.
+  var VAL2 = {}, HV2 = {};
+  (function () {
+    var key;
+    for (key in VAL) VAL2[key] = VAL[key];
+    for (key in HV) HV2[key] = HV[key];
+    VAL2.BM = 980; VAL2.NE = 1050; HV2.BU = 50; HV2.BM = 80; HV2.NE = 150;
+  })();
   var PST = {}, KEND;
   (function () {
     function tbl(fn) { var a = []; for (var q = 0; q < 64; q++) a.push(Math.round(fn(q & 7, q >> 3))); return a; }
@@ -745,15 +797,16 @@ button,input{touch-action:manipulation}
   // Score from the point of view of the side to move.
   function evaluate(s) {
     var b = s.b, web = s.nwv > 0, sc = 0, mw = 0, mb = 0, q, p, v;
+    var val = s.rv === 2 ? VAL2 : VAL, hv = s.rv === 2 ? HV2 : HV;
     for (q = 0; q < 64; q++) {
       p = b[q];
       if (!p) continue;
       if (p.t === 'K') { if (p.h === 'LI') sc += p.c === W ? 260 : -260; continue; } // a spare life
-      v = VAL[p.t] + (p.h ? HV[p.h] : 0);
+      v = val[p.t] + (p.h ? hv[p.h] : 0);
       if (p.c === W) mw += v; else mb += v;
       v += PST[p.t][p.c === W ? q : q ^ 56];
       if (p.h === 'WR' && p.home !== q && b[p.home] !== null) v -= 80;
-      if (web && frozen(s, q)) v -= (VAL[p.t] >> 2) + 10;
+      if (web && frozen(s, q)) v -= (val[p.t] >> 2) + 10;
       sc += p.c === W ? v : -v;
     }
     sc += (mb > 1500 ? PST.K : KEND)[s.k[0]] - (mw > 1500 ? PST.K : KEND)[s.k[1] ^ 56];
@@ -859,7 +912,7 @@ button,input{touch-action:manipulation}
 
   var Engine = {
     W: W, B: B, NORMAL: NORMAL, DOUBLE: DOUBLE, EP: EP, CASTLE_K: CASTLE_K, CASTLE_Q: CASTLE_Q, PROMO: PROMO, SHOOT: SHOOT, SPRINT: SPRINT, HIT: HIT, LICH: LICH,
-    HOST_OF: HOST_OF, LEVELS: LEVELS, KN: KN, KG: KG,
+    RULES: RULES, hostOf: hostOf, rehost: rehost, LEVELS: LEVELS, KN: KN, KG: KG,
     mk: mk, start: start, fromFEN: fromFEN, fix: fix, frozen: frozen, attacked: attacked, inCheck: inCheck,
     genMoves: genMoves, make: make, legalMoves: legalMoves, perft: perft, key: key, bare: bare,
     evaluate: evaluate, think: think, isBurster: isBurster, isStone: isStone
@@ -1033,6 +1086,11 @@ button,input{touch-action:manipulation}
    Nothing in here touches the screen or the network, and nothing changes a record it is given:
    every function hands back a new one (or the same one, untouched, when it refuses).
 
+   A game under the first rules is written in the form the first version of the app wrote, key for key,
+   so that version still reads it. A game under later rules is written in a second form, { v: 2, rules, ... },
+   which the first version refuses outright; it would otherwise drop the part it does not know and read the
+   game as one under the first rules.
+
      { v: 1, code, n,               n: which game this is under this code (a rematch is n + 1)
        pale, dark,                  player ids; dark is null until a second player arrives
        hosts: [pale's, dark's],     square -> creature, each on its own two rows
@@ -1075,15 +1133,20 @@ button,input{touch-action:manipulation}
   }
 
   // ---------- making and reading ----------
-  function make(code, n, pale, dark, hosts, ready, sv, moves, end) {
-    return { v: 1, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end };
+  function make(rules, code, n, pale, dark, hosts, ready, sv, moves, end) {
+    return rules === 1
+      ? { v: 1, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end }
+      : { v: 2, rules: rules, code: code, n: n, pale: pale, dark: dark, hosts: hosts, ready: ready, sv: sv, moves: moves, end: end };
   }
+  // The rule set a record's game is played under (see engine.js).
+  function rulesOf(rec) { return rec.v === 2 ? rec.rules : 1; }
   function copyHosts(h) { var o = {}; for (var k in h) if (own(h, k)) o[k] = h[k]; return o; }
   function copy(r) {
-    return make(r.code, r.n, r.pale, r.dark, [copyHosts(r.hosts[0]), copyHosts(r.hosts[1])], [r.ready[0], r.ready[1]], [r.sv[0], r.sv[1]],
+    return make(rulesOf(r), r.code, r.n, r.pale, r.dark, [copyHosts(r.hosts[0]), copyHosts(r.hosts[1])], [r.ready[0], r.ready[1]], [r.sv[0], r.sv[1]],
       r.moves.map(function (m) { return [m[0], m[1], m[2], m[3], m[4]]; }), r.end ? { why: r.end.why, by: r.end.by } : null);
   }
-  function create(code, pid) { return make(code, 1, pid, null, [{}, {}], [false, false], [0, 0], [], null); }
+  // A new game, under the newest rules unless an earlier rule set is asked for.
+  function create(code, pid, rules) { return make(whole(rules, 1, E.RULES) ? rules : E.RULES, code, 1, pid, null, [{}, {}], [false, false], [0, 0], [], null); }
   function seat(rec, pid) { return pid === rec.pale ? 0 : (pid === rec.dark ? 1 : -1); }
   function claim(rec, pid) {
     if (rec.dark !== null || pid === rec.pale || !PID_RE.test(String(pid))) return rec;
@@ -1091,23 +1154,23 @@ button,input{touch-action:manipulation}
   }
   function started(rec) { return !!rec.dark && rec.ready[0] === true && rec.ready[1] === true; }
 
-  // One side's picks, checked: its own two rows, a creature the piece there can hold, one of each. null if not.
-  function cleanHosts(side, hosts) {
+  // One side's picks, checked: its own two rows, a creature the piece there can hold under these rules, one of each. null if not.
+  function cleanHosts(side, hosts, rules) {
     if (!hosts || typeof hosts !== 'object' || Array.isArray(hosts)) return null;
-    var keys = Object.keys(hosts), out = {}, seen = {};
+    var keys = Object.keys(hosts), out = {}, seen = {}, table = E.hostOf(rules);
     if (keys.length > 16) return null;
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i], q = +k, h = hosts[k];
       if (!/^\d{1,2}$/.test(k) || String(q) !== k) return null;
       if (side === 0 ? q > 15 : (q < 48 || q > 63)) return null;
-      if (typeof h !== 'string' || !own(E.HOST_OF, h) || E.HOST_OF[h] !== FIRST.b[q].t || seen[h]) return null;
+      if (typeof h !== 'string' || !own(table, h) || table[h] !== FIRST.b[q].t || seen[h]) return null;
       seen[h] = true; out[q] = h;
     }
     return out;
   }
   function setHosts(rec, side, hosts) {
     if ((side !== 0 && side !== 1) || started(rec)) return rec;
-    var clean = cleanHosts(side, hosts);
+    var clean = cleanHosts(side, hosts, rulesOf(rec));
     if (!clean) return rec;
     var out = copy(rec); out.hosts[side] = clean; out.ready[side] = false; out.sv[side]++; return out;
   }
@@ -1135,7 +1198,7 @@ button,input{touch-action:manipulation}
     var all = {}, k, i;
     for (k in rec.hosts[0]) if (own(rec.hosts[0], k)) all[k] = rec.hosts[0][k];
     for (k in rec.hosts[1]) if (own(rec.hosts[1], k)) all[k] = rec.hosts[1][k];
-    var st = E.start(all), states = [st], legal = E.legalMoves(st), seen = {}, over = null;
+    var st = E.start(all, rulesOf(rec)), states = [st], legal = E.legalMoves(st), seen = {}, over = null;
     seen[E.key(st)] = 1;
     for (i = 0; i < rec.moves.length; i++) {
       var m = over ? null : find(legal, rec.moves[i]);
@@ -1170,22 +1233,27 @@ button,input{touch-action:manipulation}
     var out = copy(rec); out.end = { why: 'resign', by: side }; return out;
   }
   // The next game under the same code: sides swap, and each player keeps their own army on their new side.
+  // It is a new game, so it is played under the newest rules, with the armies written in their names.
   function rematch(rec) {
-    var now = replay(rec);
+    var now = replay(rec), from = rulesOf(rec);
     if (!now.ok || !now.over) return rec;
-    function mirror(h) { var o = {}; for (var k in h) if (own(h, k)) o[+k ^ 56] = h[k]; return o; }
-    return make(rec.code, rec.n + 1, rec.dark, rec.pale, [mirror(rec.hosts[1]), mirror(rec.hosts[0])], [false, false], [0, 0], [], null);
+    function mirror(h) { var o = {}; for (var k in h) if (own(h, k)) o[+k ^ 56] = h[k]; return E.rehost(o, from, E.RULES); }
+    return make(E.RULES, rec.code, rec.n + 1, rec.dark, rec.pale, [mirror(rec.hosts[1]), mirror(rec.hosts[0])], [false, false], [0, 0], [], null);
   }
 
   // ---------- trusting nothing ----------
   // Anything at all -> a clean record holding only the known parts, or null if it is not a record whose moves replay.
   function normal(o) {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-    if (o.v !== 1 || typeof o.code !== 'string' || !CODE_RE.test(o.code) || !whole(o.n, 1, 1e6)) return null;
+    var rules;
+    if (o.v === 1) rules = 1;                                           // the first form: the first rules, whatever else it says
+    else if (o.v === 2 && whole(o.rules, 2, E.RULES)) rules = o.rules;  // the second form: rules this version knows
+    else return null;
+    if (typeof o.code !== 'string' || !CODE_RE.test(o.code) || !whole(o.n, 1, 1e6)) return null;
     if (typeof o.pale !== 'string' || !PID_RE.test(o.pale)) return null;
     if (o.dark !== null && (typeof o.dark !== 'string' || !PID_RE.test(o.dark) || o.dark === o.pale)) return null;
     if (!Array.isArray(o.hosts) || o.hosts.length !== 2) return null;
-    var h0 = cleanHosts(0, o.hosts[0]), h1 = cleanHosts(1, o.hosts[1]);
+    var h0 = cleanHosts(0, o.hosts[0], rules), h1 = cleanHosts(1, o.hosts[1], rules);
     if (!h0 || !h1) return null;
     if (!Array.isArray(o.ready) || o.ready.length !== 2 || typeof o.ready[0] !== 'boolean' || typeof o.ready[1] !== 'boolean') return null;
     if (!Array.isArray(o.sv) || o.sv.length !== 2 || !whole(o.sv[0], 0, 1e9) || !whole(o.sv[1], 0, 1e9)) return null;
@@ -1202,11 +1270,16 @@ button,input{touch-action:manipulation}
       if (!o.end || typeof o.end !== 'object' || o.end.why !== 'resign' || (o.end.by !== 0 && o.end.by !== 1)) return null;
       end = { why: 'resign', by: o.end.by };
     }
-    var rec = make(o.code, o.n, o.pale, o.dark, [h0, h1], [o.ready[0], o.ready[1]], [o.sv[0], o.sv[1]], moves, end);
+    var rec = make(rules, o.code, o.n, o.pale, o.dark, [h0, h1], [o.ready[0], o.ready[1]], [o.sv[0], o.sv[1]], moves, end);
     if ((moves.length || end) && !started(rec)) return null;
     return replay(rec).ok ? rec : null;
   }
   function valid(o) { return normal(o) !== null; }
+  // Does this look like a record from a version of the app after this one? A phone handed one cannot read it and should update.
+  function later(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    return whole(o.v, 3, 1e6) || (o.v === 2 && whole(o.rules, E.RULES + 1, 1e6));
+  }
   function same(a, b) {
     if (!a || !b) return a === b;
     try { return JSON.stringify(copy(a)) === JSON.stringify(copy(b)); } catch (e) { return false; }
@@ -1218,6 +1291,12 @@ button,input{touch-action:manipulation}
   function newer(a, b, side) {
     if (a.sv[side] !== b.sv[side]) return a.sv[side] > b.sv[side] ? a : b;
     return JSON.stringify([a.hosts[side], a.ready[side]]) <= JSON.stringify([b.hosts[side], b.ready[side]]) ? a : b;
+  }
+  // The same unstarted game written under earlier rules.
+  function lower(rec, rules) {
+    var from = rulesOf(rec);
+    return make(rules, rec.code, rec.n, rec.pale, rec.dark, [E.rehost(rec.hosts[0], from, rules), E.rehost(rec.hosts[1], from, rules)],
+      [rec.ready[0], rec.ready[1]], [rec.sv[0], rec.sv[1]], [], null);
   }
   function merge(mine, theirs) {
     var a = normal(mine), b = normal(theirs);
@@ -1232,19 +1311,22 @@ button,input{touch-action:manipulation}
       if (a.moves.length !== b.moves.length) return a.moves.length > b.moves.length ? a : b;
       return JSON.stringify(a) <= JSON.stringify(b) ? a : b;
     }
-    // Both still setting up.
+    // Both still setting up. Two phones on different versions can each have begun this game under different rules
+    // (a rematch tapped on both): the earlier rules win, so the phone that has not updated yet is not locked out.
+    var ra = rulesOf(a), rb = rulesOf(b);
+    if (ra > rb) a = lower(a, rb); else if (rb > ra) b = lower(b, ra);
     if (a.pale !== b.pale) return a.pale < b.pale ? a : b; // two games begun under one code: keep one, whole
     var s0 = newer(a, b, 0), s1, dark;
     if (a.dark && b.dark && a.dark !== b.dark) { s1 = a.dark < b.dark ? a : b; dark = s1.dark; } // two claims: the smaller id keeps the seat and its setup
     else { s1 = newer(a, b, 1); dark = a.dark || b.dark; }
-    return make(a.code, a.n, a.pale, dark, [s0.hosts[0], s1.hosts[1]], [s0.ready[0], s1.ready[1]], [s0.sv[0], s1.sv[1]], [], null);
+    return make(rulesOf(a), a.code, a.n, a.pale, dark, [s0.hosts[0], s1.hosts[1]], [s0.ready[0], s1.ready[1]], [s0.sv[0], s1.sv[1]], [], null);
   }
 
   var Record = {
     ALPHABET: ALPHABET, MAX_MOVES: MAX_MOVES, code: code, cleanCode: cleanCode,
     create: create, seat: seat, claim: claim, setHosts: setHosts, setReady: setReady, started: started,
     replay: replay, addMove: addMove, resign: resign, rematch: rematch,
-    valid: valid, same: same, merge: merge
+    valid: valid, later: later, rules: rulesOf, same: same, merge: merge
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Record;
   root.Record = Record;
@@ -1439,7 +1521,7 @@ button,input{touch-action:manipulation}
 <script>
 (function () {
 'use strict';
-var TARGET = 'app', BUILD = 1796661711;
+var TARGET = 'app', BUILD = 1796753539;
 /* Creature Chess: the screen. This file: small helpers and the words. */
 var E = Engine, P = Pieces;
 function $(id) { return document.getElementById(id); }
@@ -1447,13 +1529,19 @@ function el(tag, cls) { var n = document.createElement(tag); if (cls) n.classNam
 
 var NAME = { P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king', CR: 'Crawler', WR: 'Wraith', SP: 'Spitter', WV: 'Weaver', BM: 'Broodmother', GA: 'Gargoyle', BA: 'Banshee', NE: 'Necromancer' };
 var CREATURE = { CR: 'Crawler', PA: 'Parasite', WR: 'Wraith', BA: 'Banshee', SP: 'Spitter', GA: 'Gargoyle', WV: 'Weaver', BU: 'Burster', BM: 'Broodmother', NE: 'Necromancer', LI: 'Lich' };
+// The creatures each piece can hold, in the order a tap goes through them. A game is played under one rule set
+// from start to finish (engine.js): under the first the Crawler sleeps in a pawn and the Burster lives in a
+// knight; under the second they have traded places.
 var OPTIONS = { P: ['CR', 'PA'], B: ['WR', 'BA'], R: ['SP', 'GA'], N: ['WV', 'BU'], Q: ['BM', 'NE'], K: ['LI'] };
+var OPTIONS2 = { P: ['BU', 'PA'], B: ['WR', 'BA'], R: ['SP', 'GA'], N: ['WV', 'CR'], Q: ['BM', 'NE'], K: ['LI'] };
+function options(rv) { return rv === 2 ? OPTIONS2 : OPTIONS; }
+// {piece} is filled with the piece the creature is in.
 var LORE = {
-  hCR: 'A <b>Crawler</b> sleeps in this pawn. It wakes the first time the pawn captures.',
+  hCR: 'A <b>Crawler</b> sleeps in this {piece}. It wakes the first time the {piece} captures.',
   hWR: 'A <b>Wraith</b> sleeps in this bishop. If the bishop is captured, the Wraith rises on the square the bishop started on, as long as that square is empty.',
   hSP: 'A <b>Spitter</b> sleeps in this rook. It wakes the first time the rook captures.',
   hWV: 'A <b>Weaver</b> sleeps in this knight. It wakes the first time the knight captures.',
-  hBU: 'A <b>Burster</b> lives in this knight. Whatever captures it dies with it, and a king cannot capture it.',
+  hBU: 'A <b>Burster</b> lives in this {piece}. Whatever captures it dies with it, and a king cannot capture it.',
   hBM: 'The <b>Broodmother</b> sleeps in this queen. She wakes the first time the queen captures.',
   hGA: 'A <b>Gargoyle</b> sleeps in this rook, under stone. The first capture only cracks the stone and wakes it, and the attacker stays where it was.',
   hPA: 'A <b>Parasite</b> lives in this pawn. The piece it captures switches sides instead of dying, and the Parasite is used up.',
@@ -1470,18 +1558,31 @@ var LORE = {
   WV: '<b>Weaver.</b> Jumps like a knight. Enemy pieces touching it cannot move, except kings and other Weavers.',
   BM: '<b>Broodmother.</b> Moves like a queen. Each capture leaves a sleeping Crawler on the square she left.'
 };
+// What reads differently under the second rule set.
+var LORE2 = {
+  hBU: 'A <b>Burster</b> lives in this {piece}. Whatever captures it dies with it, and a king cannot capture it. If the pawn reaches the far row it promotes and the Burster is gone.',
+  hNE: 'A <b>Necromancer</b> sleeps in this queen. She wakes the first time the queen captures. From then on, every piece she captures rises on her side, as a plain piece, on the square she left.',
+  NE: '<b>Necromancer.</b> Moves like a queen. Every piece she captures rises on her side, as a plain piece, on the square she left.',
+  BM: '<b>Broodmother.</b> Moves like a queen. Each capture leaves a Burster pawn on the square she left.'
+};
+// The words for a creature under a game's rules: key is 'h' + its code while it sleeps, its code once awake.
+// '' when there is nothing to say.
+function lore(key, pieceType, rv) {
+  var text = (rv === 2 && LORE2[key]) || LORE[key] || '';
+  return text.replace(/\{piece\}/g, NAME[pieceType] || 'piece');
+}
 var WEB = '<svg class="web" viewBox="0 0 100 100" aria-hidden="true"><path d="M4,4 L96,96 M96,4 L4,96 M50,2 L50,98 M2,50 L98,50 M50,20 L80,50 L50,80 L20,50 Z M50,35 L65,50 L50,65 L35,50 Z"/></svg>';
 
 function sqName(q) { return 'abcdefgh'[q & 7] + ((q >> 3) + 1); }
 function isCreature(t) { return t.length === 2; }
 
-// Square -> creature for both armies with every creature on.
-function defaultHosts() { return { 12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI', 52: 'CR', 51: 'PA', 58: 'WR', 56: 'SP', 63: 'GA', 57: 'WV', 62: 'BU', 61: 'BA', 59: 'BM', 60: 'LI' }; }
+// Square -> creature for both armies with every creature on, in the names of the second rule set (E.RULES).
+function defaultHosts() { return { 12: 'BU', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'CR', 5: 'BA', 3: 'BM', 4: 'LI', 52: 'BU', 51: 'PA', 58: 'WR', 56: 'SP', 63: 'GA', 57: 'WV', 62: 'CR', 61: 'BA', 59: 'BM', 60: 'LI' }; }
 
 // Change the creature inside the piece on square q to the next one it can hold (each side has one of each).
 // Returns the creature now there, null if it was taken out, undefined if that square holds nothing to change.
 function cycleHost(hosts, state, q) {
-  var p = state.b[q], opts = p && OPTIONS[p.t];
+  var p = state.b[q], opts = p && options(state.rv)[p.t];
   if (!opts) return undefined;
   var cur = hosts[q] || null, idx = cur ? opts.indexOf(cur) : -1, next = idx + 1 < opts.length ? opts[idx + 1] : null;
   delete hosts[q];
@@ -1636,7 +1737,7 @@ var Board = (function () {
         setTimeout(function () { if (g.parentNode) g.parentNode.removeChild(g); fxAt('splash ' + (moverColor ? 'd' : 'w'), ev.sq, 500); }, 190);
       }
       else if (ev.e === 'wake' || ev.e === 'crack' || ev.e === 'turn' || ev.e === 'lich') flag(ev.sq, 'wake', 900);
-      else if (ev.e === 'rise' || ev.e === 'raise') flag(ev.sq, 'rise', 900);
+      else if (ev.e === 'rise' || ev.e === 'raise' || ev.e === 'thrall') flag(ev.sq, 'rise', 900);
       else if (ev.e === 'scream') fxAt('howl ' + (ev.c ? 'd' : 'w'), ev.sq, 650);
       else if (ev.e === 'egg') flag(ev.sq, 'born', 600);
     });
@@ -1704,11 +1805,13 @@ function refresh() {
   game.chrome();
   turnEl.textContent = game.turnText();
   loreEl.innerHTML = note || game.hint();
+  var old = $('old-rules');   // the creature guide describes the newest rules; a game begun under older ones says so
+  if (old) old.hidden = !(S && (S.rv === 2 ? 2 : 1) < E.RULES);
   Board.paint({ S: S, phase: phase, sel: sel, sprint: sprint, last: lastMove, legal: legal, canMove: phase === 'play' && !!S && S.turn === me });
 }
 
 function describe(p, q) {
-  var text = p.h ? LORE['h' + p.h] : (LORE[p.t] || (whose(p.c, true) + NAME[p.t] + '.'));
+  var text = p.h ? lore('h' + p.h, p.t, S.rv) : (lore(p.t, p.t, S.rv) || (whose(p.c, true) + NAME[p.t] + '.'));
   if (phase === 'play') {
     if (E.frozen(S, q)) text += ' It is stuck in a Weaver’s web and cannot move.';
     else if (p.c === me && S.turn === me && !legal.some(function (m) { return m.f === q; })) text += ' It has no legal move right now.';
@@ -1724,9 +1827,10 @@ function tell(log, moverColor) {
     if (ev.e === 'wake') out.push(who + NAME[ev.t] + ' wakes.');
     else if (ev.e === 'rise') out.push(who + 'Wraith rises on its home square.');
     else if (ev.e === 'burst') out.push('The Burster bursts and takes its killer with it.');
-    else if (ev.e === 'egg') out.push(who + 'Broodmother leaves a sleeping Crawler behind.');
+    else if (ev.e === 'egg') out.push(who + 'Broodmother leaves ' + (ev.h === 'BU' ? 'a Burster pawn' : 'a sleeping Crawler') + ' behind.');
     else if (ev.e === 'scream') { if (ev.n) out.push(who + 'Banshee screams and throws ' + (ev.n === 1 ? 'a piece' : ev.n + ' pieces') + ' back.'); }
     else if (ev.e === 'raise') out.push(who + 'Necromancer raises one of ' + whose(ev.c) + 'dead.');
+    else if (ev.e === 'thrall') out.push(who + 'Necromancer raises the ' + NAME[ev.t] + ' she captured. It is on ' + whose(ev.c) + 'side now.');
     else if (ev.e === 'lich') out.push(who + 'Lich rises on its starting square.');
     else if (ev.e === 'crack') out.push('The stone cracks and ' + whose(ev.c) + 'Gargoyle wakes.');
     else if (ev.e === 'turn') out.push(who + 'Parasite takes over ' + whose(1 - ev.c) + 'piece.');
@@ -1791,6 +1895,7 @@ var Cpu = (function () {
   var BANNER = [{ id: 'again', label: 'Play again', primary: true, fn: startGame }, { id: 'change', label: 'Change creatures', fn: showSetup }];
 
   var hosts = defaultHosts(); // square -> creature, both armies
+  var rules = E.RULES;        // the rule set `hosts` is written in and the game from them is played under
   var level = 'normal';
   var hist = [], counts = {}, result = '';
   var moves = [], tracked = true; // the moves that led from the start to here; not tracked for a position put there by a test
@@ -1818,14 +1923,17 @@ var Cpu = (function () {
 
   // Remember the game as its creatures and its moves; the app also keeps that on the phone.
   function save() {
-    kept = { hosts: hosts, level: level, on: tracked && phase !== 'setup', moves: tracked && phase !== 'setup' ? moves.slice() : [] };
+    kept = { hosts: hosts, rules: rules, level: level, on: tracked && phase !== 'setup', moves: tracked && phase !== 'setup' ? moves.slice() : [] };
     if (TARGET === 'app') store.set('cc.cpu', kept);
   }
 
   // ---------- setup ----------
+  // A new setup or a new game is under the newest rules. Picks left from a game under older rules are renamed
+  // for them, so the same squares stay special.
+  function newest() { if (rules !== E.RULES) { hosts = E.rehost(hosts, rules, E.RULES); rules = E.RULES; } }
   function showSetup() {
-    halt();
-    phase = 'setup'; S = E.start(hosts); hist = []; moves = []; tracked = true; legal = []; counts = {};
+    halt(); newest();
+    phase = 'setup'; S = E.start(hosts, rules); hist = []; moves = []; tracked = true; legal = []; counts = {};
     sel = -1; sprint = null; lastMove = null; note = ''; Board.promoHide();
     Board.draw(S); refresh(); save();
   }
@@ -1835,23 +1943,23 @@ var Cpu = (function () {
     sel = q;
     var next = cycleHost(hosts, S, q);
     if (next === undefined) { note = ''; refresh(); return; }
-    S = E.start(hosts); Board.draw(S);
-    note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
+    S = E.start(hosts, rules); Board.draw(S);
+    note = next ? lore('h' + next, p.t, rules) : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
     refresh(); save();
   }
   function mirrorHosts() {
     var out = {};
     Object.keys(hosts).forEach(function (k) { if (+k < 32) { out[k] = hosts[k]; out[+k ^ 56] = hosts[k]; } });
-    hosts = out; S = E.start(hosts); sel = -1; Board.draw(S);
+    hosts = out; S = E.start(hosts, rules); sel = -1; Board.draw(S);
     note = 'The computer now has the same creatures as you, in the same places.'; refresh(); save();
   }
   function clearHosts() {
-    hosts = {}; S = E.start(hosts); sel = -1; Board.draw(S);
+    hosts = {}; S = E.start(hosts, rules); sel = -1; Board.draw(S);
     note = 'All creatures taken out. This is plain chess until you add some.'; refresh(); save();
   }
   function startGame() {
-    halt();
-    phase = 'play'; S = E.start(hosts); hist = [S]; moves = []; tracked = true; counts = {}; counts[E.key(S)] = 1;
+    halt(); newest();
+    phase = 'play'; S = E.start(hosts, rules); hist = [S]; moves = []; tracked = true; counts = {}; counts[E.key(S)] = 1;
     legal = E.legalMoves(S); sel = -1; sprint = null; lastMove = null; note = ''; result = '';
     Board.draw(S); refresh(); save();
   }
@@ -1953,7 +2061,7 @@ var Cpu = (function () {
   }
   // Replays a saved move list from the start. null if it no longer fits the rules (an older version's game).
   function rebuild(list) {
-    var st = E.start(hosts), out = [st], i, j, legalNow, found;
+    var st = E.start(hosts, rules), out = [st], i, j, legalNow, found;
     for (i = 0; i < list.length; i++) {
       legalNow = E.legalMoves(st); found = null;
       for (j = 0; j < legalNow.length; j++) if (legalNow[j].f === list[i][0] && legalNow[j].t === list[i][1] && legalNow[j].k === list[i][2] && legalNow[j].m === list[i][3] && legalNow[j].p === list[i][4]) found = legalNow[j];
@@ -1966,7 +2074,11 @@ var Cpu = (function () {
   function open(saved) {
     saved = saved || kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null) || {};
     halt(); me = 0; Board.orient(false);
-    hosts = saved.hosts && typeof saved.hosts === 'object' ? saved.hosts : hosts;
+    if (saved.hosts && typeof saved.hosts === 'object') {
+      hosts = saved.hosts;
+      // A game kept before games carried their rules is under the first rule set, and goes on under it to its end.
+      rules = (saved.rules === Math.floor(saved.rules) && saved.rules >= 1 && saved.rules <= E.RULES) ? saved.rules : 1;
+    }
     setLevel(saved.level || level);
     var back = null;
     if (saved.hist && saved.hist.length && (saved.mode === 'play' || saved.mode === 'over')) { back = saved.hist.map(E.fix); moves = []; tracked = false; } // fix() also brings a game saved by an older version up to date
@@ -1981,7 +2093,7 @@ var Cpu = (function () {
   // Leave the table; the game stays as it was last saved.
   function close() { halt(); pending = null; clearTimeout(watchdog); }
   function going() { var k = kept || (TARGET === 'app' ? store.get('cc.cpu', null) : null); return !!k && !!k.on; }
-  function snapshot() { return { mode: phase, hosts: hosts, level: level, hist: hist.slice(-80) }; }
+  function snapshot() { return { mode: phase, hosts: hosts, rules: rules, level: level, hist: hist.slice(-80) }; }
   // For testing: put any position on the table and play from it.
   function load(state) {
     halt(); phase = 'play'; S = E.fix(state); hist = [S]; moves = []; tracked = false; counts = {};
@@ -2008,8 +2120,11 @@ var Friend = (function () {
   var shown = [], shownN = 0;            // the moves of the record that are on the board, and of which game
   var here = [], up = -1, failed = false, rising = false, result = '', armed = null, lastArmy = null;
   var lost = false;                      // a move made on this phone could not be written into the record
+  var behind = false;                    // a record from a newer version of the app has turned up for this game
+  var NEWER = 'Your friend is on a newer version of the app, and this one cannot follow their game. Close the app and open it again to update.';
 
-  function fullArmy() { return { 12: 'CR', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'BU', 5: 'BA', 3: 'BM', 4: 'LI' }; }
+  // Every creature on, for the pale side, in the names of the given rule set. (Written here in those of the second.)
+  function fullArmy(rules) { return E.rehost({ 12: 'BU', 11: 'PA', 2: 'WR', 0: 'SP', 7: 'GA', 1: 'WV', 6: 'CR', 5: 'BA', 3: 'BM', 4: 'LI' }, 2, rules); }
   function mirror(h) { var o = {}; for (var k in h) o[+k ^ 56] = h[k]; return o; }
   function myId() {
     if (pid) return pid;
@@ -2017,11 +2132,17 @@ var Friend = (function () {
     if (typeof pid !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(pid)) { pid = Record.code() + Record.code(); store.set('cc.pid', pid); }
     return pid;
   }
-  // The creatures this phone played with last time, written for the pale side; all of them the first time.
-  function army() {
-    var a = lastArmy || store.get('cc.army', null) || fullArmy();
-    var probe = Record.setHosts(Record.create('AAAAAA', myId()), 0, a);
-    return probe.sv[0] === 1 ? probe.hosts[0] : fullArmy();
+  // The creatures this phone played with last time, written for the pale side in the names of the given rule set;
+  // all of them the first time. They are kept as { rules, hosts }. The first version of the app kept the picks
+  // bare, and those are in the names of the first rule set.
+  function army(rules) {
+    var kept = lastArmy || store.get('cc.army', null), a = null;
+    if (kept && typeof kept === 'object') {
+      var tagged = !!kept.hosts && typeof kept.hosts === 'object' && typeof kept.rules === 'number';
+      a = E.rehost(tagged ? kept.hosts : kept, tagged ? kept.rules : 1, rules);
+    }
+    var probe = a ? Record.setHosts(Record.create('AAAAAA', myId(), rules), 0, a) : null;
+    return probe && probe.sv[0] === 1 ? probe.hosts[0] : fullArmy(rules);
   }
   function recall() {
     if (read) return;
@@ -2063,9 +2184,13 @@ var Friend = (function () {
   }
   // A copy of the record has arrived. Take whatever of it is further along than ours.
   function onRecord(obj) {
+    if (Record.later(obj) && !behind) {   // this phone's app is too old to read that game: say so, and go and get the newer one
+      behind = true; if (at) refresh();
+      checkForUpdate();
+    }
     var merged = Record.merge(rec, obj), id = myId();
     if (!merged || merged.code !== code) return;
-    if (Record.seat(merged, id) < 0 && merged.dark === null) merged = Record.setHosts(Record.claim(merged, id), 1, mirror(army())); // the second seat is free: sit down, with this phone's usual army
+    if (Record.seat(merged, id) < 0 && merged.dark === null) merged = Record.setHosts(Record.claim(merged, id), 1, mirror(army(Record.rules(merged)))); // the second seat is free: sit down, with this phone's usual army
     if (Record.same(merged, rec)) return;
     rec = merged; keep();
     if (Record.seat(rec, id) >= 0) net.send(rec);
@@ -2101,7 +2226,7 @@ var Friend = (function () {
   }
   function looking() {
     epoch++; busy = false; rising = false; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start({}); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; shown = []; shownN = 0;
+    phase = 'setup'; S = E.start({}, E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; shown = []; shownN = 0;
     Board.promoHide(); Board.draw(S); refresh();
   }
   function choosing(r) {
@@ -2171,9 +2296,9 @@ var Friend = (function () {
     for (k in rec.hosts[me]) mine[k] = rec.hosts[me][k];
     var next = cycleHost(mine, S, q), changed = Record.setHosts(rec, me, mine);
     if (next === undefined || Record.same(changed, rec)) { note = describe(p, q); refresh(); return; }
-    lastArmy = me === 1 ? mirror(mine) : mine; store.set('cc.army', lastArmy);
+    lastArmy = { rules: Record.rules(rec), hosts: me === 1 ? mirror(mine) : mine }; store.set('cc.army', lastArmy);
     change(changed);
-    note = next ? LORE['h' + next] : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
+    note = next ? lore('h' + next, p.t, Record.rules(rec)) : 'Creature taken out. This ' + NAME[p.t] + ' is plain again.';
     refresh();
   }
   function turnText() {
@@ -2190,6 +2315,7 @@ var Friend = (function () {
   function hint() {
     if (view === 'lobby') return 'One of you starts a game and sends the other the code. The other joins with it.';
     if (failed) return 'The part of the app that links two phones did not load. Check your connection, then tap Menu and try again.';
+    if (behind) return NEWER;
     if (!rec) return 'This can take a few seconds. If nothing shows up, check the code, or ask your friend to open the game on their phone.';
     if (phase === 'setup') {
       if (me < 0) return WATCHING;
@@ -2228,13 +2354,13 @@ var Friend = (function () {
   // ---------- buttons ----------
   function enter(c, record) {
     view = 'room'; code = c; rec = record; keep(); setHash(c);
-    shown = []; shownN = 0; lost = false; note = ''; disarm();
+    shown = []; shownN = 0; lost = false; behind = false; note = ''; disarm();
     connect();
     sync(true);
   }
   function lobby() {
     view = 'lobby'; epoch++; busy = false; rising = false; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = '';
+    phase = 'setup'; S = E.start(defaultHosts(), E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = '';
     Board.promoHide(); Board.draw(S); refresh();
     library(function () {});                       // fetch the linking library now, so that starting or joining does not wait for it
   }
@@ -2249,7 +2375,7 @@ var Friend = (function () {
   // Forget this game and go back to starting or joining one.
   function leave() {
     if (net) net.leave();
-    code = null; rec = null; keep(); setHash(null); disarm();
+    code = null; rec = null; behind = false; keep(); setHash(null); disarm();
     lobby();
   }
   function copy(text, done) {
@@ -2271,7 +2397,7 @@ var Friend = (function () {
     });
   }
   function wire() {
-    $('new-room').addEventListener('click', function () { var c = Record.code(); enter(c, Record.setHosts(Record.create(c, myId()), 0, army())); });
+    $('new-room').addEventListener('click', function () { var c = Record.code(); enter(c, Record.setHosts(Record.create(c, myId()), 0, army(E.RULES))); });
     $('join-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var c = Record.cleanCode($('join-code').value);
@@ -2321,7 +2447,7 @@ var Home = (function () {
   function toHome() {
     leave(); where = 'home'; store.set('cc.at', 'home'); plainAddress();
     epoch++; game = Home; me = 0; Board.orient(false);
-    phase = 'setup'; S = E.start(defaultHosts()); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; busy = false;
+    phase = 'setup'; S = E.start(defaultHosts(), E.RULES); legal = []; sel = -1; sprint = null; lastMove = null; note = ''; busy = false;
     Board.promoHide(); Board.draw(S); refresh();
   }
   function toCpu() {
@@ -2395,7 +2521,7 @@ function fillBestiary() {
   var arts = document.querySelectorAll('[data-art]');
   for (var i = 0; i < arts.length; i++) {
     var t = arts[i].getAttribute('data-art');
-    var plain = { BU: 'N', PA: 'P' }[t];
+    var plain = { BU: 'P', PA: 'P' }[t];   // creatures that never change their piece's shape: shown as the piece with their sign
     arts[i].innerHTML = plain ? P.svg(plain, 'w') + '<span class="badge">' + P.rune(t, 'w') + '</span>' : P.svg(t, 'w');
   }
 }

@@ -1,9 +1,16 @@
 # Creature Chess
 
-Chess with creatures asleep inside the pieces. A pawn that captures hatches into a Crawler, a bishop
+Chess with creatures asleep inside the pieces. A knight that captures wakes as a Crawler, a bishop
 that dies comes back as a Wraith, and nine more wait in the other pieces.
 
 **Play it:** https://vibeswag27.github.io/Chess-mod/
+
+## Rule changes
+
+- **8 December 2026.** The Crawler now sleeps in a knight and the Burster lives in a pawn (they traded
+  places). The Broodmother leaves Burster pawns instead of sleeping Crawlers. The Necromancer turns
+  every piece she captures: it rises on her side, as a plain piece, on the square she left. Games
+  that were already going finish under the old rules; every new game and rematch uses the new ones.
 
 ## Put it on your phone
 
