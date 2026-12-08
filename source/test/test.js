@@ -376,7 +376,7 @@ function attackedSlow(st, target, by) {
         if ((a === 1 && c === 2) || (a === 2 && c === 1)) return true;
         for (const x of E.KN[q]) {
           const px = st.b[x];
-          if (px && (px.c === by || (px.t === 'N' && px.h === 'BU'))) continue;
+          if (px && (px.c === by || px.h === 'BU')) continue; // a Burster, in a knight (rules 1) or a pawn (rules 2)
           if (E.KN[x].includes(target)) return true;
         }
         break;
@@ -394,7 +394,7 @@ function attackedSlow(st, target, by) {
 // ---------- 4. random games with random creatures ----------
 let seed = 12345;
 function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-function randomHosts() {
+function randomHosts(rv) {
   const h = {};
   for (const c of [W, B]) {
     const r1 = c === W ? 0 : 56, r2 = c === W ? 8 : 48;
@@ -413,7 +413,7 @@ function randomHosts() {
     if (rnd() < 0.8) h[r1 + 3] = rnd() < 0.5 ? 'BM' : 'NE';
     if (rnd() < 0.8) h[r1 + 4] = 'LI';
   }
-  return h;
+  return rv === 2 ? E.rehost(h, 1, 2) : h; // rules 2: the Crawler and the Burster trade places
 }
 function invariants(st, label) {
   let kings = [0, 0], wv = 0, crw = 0; const ids = new Set();
@@ -425,7 +425,7 @@ function invariants(st, label) {
     if (p.t === 'WV') wv++;
     if (p.t === 'CR') crw++;
     if (p.t === 'P' && (q >> 3) === (p.c === W ? 7 : 0)) return label + ': pawn on the last row at ' + nm(q);
-    if (p.h && E.HOST_OF[p.h] !== p.t && !(p.h === 'LX' && p.t === 'K')) return label + ': host mismatch at ' + nm(q);
+    if (p.h && E.hostOf(st.rv)[p.h] !== p.t && !(p.h === 'LX' && p.t === 'K')) return label + ': host mismatch at ' + nm(q);
   }
   if (kings[0] !== 1 || kings[1] !== 1) return label + ': king count ' + kings;
   if (wv !== st.nwv) return label + ': weaver count ' + wv + ' vs ' + st.nwv;
@@ -435,11 +435,12 @@ function invariants(st, label) {
   if (E.attacked(st, st.k[1 - st.turn], st.turn)) return label + ': side not to move is in check';
   return null;
 }
+function randomGames(rv) {
 let games = 0, plies = 0, mates = 0, woke = {}, slowMismatch = 0, invErr = null;
 for (let g = 0; g < 300 && !invErr; g++) {
-  let st = E.start(randomHosts());
+  let st = E.start(randomHosts(rv), rv);
   for (let ply = 0; ply < 220; ply++) {
-    invErr = invariants(st, 'game ' + g + ' ply ' + ply);
+    invErr = invariants(st, 'game ' + g + ' ply ' + ply) || (st.rv !== rv ? 'game ' + g + ': the rules changed mid-game' : null);
     if (invErr) break;
     if (ply % 7 === 0) {
       for (let q = 0; q < 64; q += 3) for (const by of [W, B]) {
@@ -461,16 +462,24 @@ for (let g = 0; g < 300 && !invErr; g++) {
   }
   games++;
 }
-ok(!invErr, 'random games keep the board sane' + (invErr ? ' -> ' + invErr : ''));
-eq(slowMismatch, 0, 'fast and slow attack detection agree');
-console.log('random games: ' + games + ', plies: ' + plies + ', checkmates: ' + mates);
-console.log('events seen: ' + JSON.stringify(woke));
-for (const need of ['wake:CR', 'wake:SP', 'wake:WV', 'wake:BM', 'rise', 'burst', 'spit', 'egg', 'double', 'crack', 'turn', 'scream', 'raise', 'wake:BA', 'wake:NE', 'lich']) ok(woke[need] > 0, 'random games exercised ' + need);
+  return { games, plies, mates, woke, slowMismatch, invErr };
+}
+for (const rv of [1, 2]) {
+  const tag = rv === 1 ? '' : ' (rules 2)', g4 = randomGames(rv);
+  ok(!g4.invErr, 'random games keep the board sane' + tag + (g4.invErr ? ' -> ' + g4.invErr : ''));
+  eq(g4.slowMismatch, 0, 'fast and slow attack detection agree' + tag);
+  console.log('random games' + tag + ': ' + g4.games + ', plies: ' + g4.plies + ', checkmates: ' + g4.mates);
+  console.log('events seen' + tag + ': ' + JSON.stringify(g4.woke));
+  const needs = ['wake:CR', 'wake:SP', 'wake:WV', 'wake:BM', 'rise', 'burst', 'spit', 'egg', 'double', 'crack', 'turn', 'scream', 'raise', 'wake:BA', 'wake:NE', 'lich'];
+  if (rv === 2) needs.splice(needs.indexOf('raise'), 1, 'thrall:P', 'thrall:N', 'thrall:B', 'thrall:R', 'thrall:Q'); // the Necromancer turns what she captures instead of raising her own
+  for (const need of needs) ok(g4.woke[need] > 0, 'random games exercised ' + need + tag);
+}
 
 // ---------- 5. the computer plays full games against itself ----------
 let aiErr = null, aiPlies = 0, results = {}, t0 = Date.now(), totalNodes = 0, thinkMs = 0;
-for (let g = 0; g < 6 && !aiErr; g++) {
-  let st = E.start(randomHosts());
+for (let g = 0; g < 12 && !aiErr; g++) {
+  const rv = g < 6 ? 1 : 2;   // six games under each rule set
+  let st = E.start(randomHosts(rv), rv);
   let outcome = 'unfinished';
   for (let ply = 0; ply < 160; ply++) {
     const lm = E.legalMoves(st);

@@ -5,13 +5,35 @@
    A sleeping creature is a normal piece with h set to the creature it holds.
    A king holding a Lich has h 'LI'; once the Lich has risen the king's h is 'LX'.
    home is the square a piece started the game on (-1 if it was made during the game);
-   gy lists the starting squares of pieces that have died. */
+   gy lists the starting squares of pieces that have died.
+   rv is the rule set the game is played under, for its whole length (a position without one is rules 1):
+     1  the Crawler sleeps in a pawn, the Burster lives in a knight, the Broodmother leaves sleeping
+        Crawlers, and the Necromancer raises one of her own side's dead, once;
+     2  the Crawler sleeps in a knight, the Burster lives in a pawn, the Broodmother leaves Burster pawns,
+        and the Necromancer turns every piece she captures. */
 (function (root) {
   'use strict';
 
   var W = 0, B = 1;
   var NORMAL = 0, DOUBLE = 1, EP = 2, CASTLE_K = 3, CASTLE_Q = 4, PROMO = 5, SHOOT = 6, SPRINT = 7, HIT = 8, LICH = 9;
+  var RULES = 2; // the newest rule set
   var HOST_OF = { CR: 'P', PA: 'P', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BU: 'N', BM: 'Q', NE: 'Q', LI: 'K' };
+  var HOST_OF2 = { CR: 'N', PA: 'P', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BU: 'P', BM: 'Q', NE: 'Q', LI: 'K' };
+  // Which piece each creature may sleep in under a rule set.
+  function hostOf(rv) { return rv === 2 ? HOST_OF2 : HOST_OF; }
+  // The same picks written for another rule set. Between 1 and 2 the Crawler and the Burster trade names,
+  // so the squares a player made special stay special.
+  function rehost(hosts, from, to) {
+    var out = {}, swap = (from === 2) !== (to === 2);
+    for (var k in hosts) {
+      if (!Object.prototype.hasOwnProperty.call(hosts, k)) continue;
+      var h = hosts[k];
+      out[k] = !swap ? h : (h === 'CR' ? 'BU' : (h === 'BU' ? 'CR' : h));
+    }
+    return out;
+  }
+  // Rules 2: what a Necromancer's capture comes back as. The plain piece it was, or the one it grew from.
+  var PLAIN = { P: 'P', N: 'N', B: 'B', R: 'R', Q: 'Q', CR: 'N', WR: 'B', BA: 'B', SP: 'R', GA: 'R', WV: 'N', BM: 'Q', NE: 'Q' };
   var BACK = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
   var RANKV = { Q: 5, R: 4, B: 3, N: 2, P: 1, K: 0 };
   // what stood on a starting square at the beginning of the game
@@ -43,12 +65,13 @@
 
   function mk(id, c, t, h, home) { return { id: id, c: c, t: t, h: h || null, home: home === undefined ? -1 : home }; }
   function mv(f, t, k, cap, m, p, cap2) { return { f: f, t: t, k: k, m: m === undefined ? -1 : m, p: p || null, cap: cap || null, cap2: cap2 || null, ns: null, o: 0 }; }
-  function isBurster(p) { return p.t === 'N' && p.h === 'BU'; }
+  function isBurster(p) { return p.h === 'BU'; } // in a knight under rules 1, in a pawn under rules 2
   function isStone(p) { return p.t === 'R' && p.h === 'GA'; } // a Gargoyle that has not been cracked yet
 
   // ---------- setup ----------
-  function start(hosts) {
-    var b = [], id = 1, i;
+  // hosts: square -> creature, in the names of rule set rv. Without rv the game is under rules 1.
+  function start(hosts, rv) {
+    var b = [], id = 1, i, table = hostOf(rv);
     for (i = 0; i < 64; i++) b.push(null);
     for (i = 0; i < 8; i++) {
       b[i] = mk(id++, W, BACK[i], null, i); b[8 + i] = mk(id++, W, 'P', null, 8 + i);
@@ -57,11 +80,11 @@
     if (hosts) {
       for (var key in hosts) {
         var sq = +key, h = hosts[key], p = b[sq];
-        if (!p || !h || HOST_OF[h] !== p.t) continue;
+        if (!p || !h || table[h] !== p.t) continue;
         b[sq] = mk(p.id, p.c, p.t, h, sq);
       }
     }
-    return { b: b, turn: W, cr: 15, ep: -1, half: 0, full: 1, k: [4, 60], nwv: 0, ncr: 0, pc: true, gy: [], nid: id };
+    return { b: b, turn: W, cr: 15, ep: -1, half: 0, full: 1, k: [4, 60], nwv: 0, ncr: 0, pc: true, gy: [], nid: id, rv: rv === 2 ? 2 : 1 };
   }
 
   // Standard pieces only; used by the tests.
@@ -84,7 +107,7 @@
     if (cs.indexOf('k') >= 0) cr |= 4; if (cs.indexOf('q') >= 0) cr |= 8;
     var ep = -1;
     if (parts[3] && parts[3] !== '-') ep = (parts[3].charCodeAt(0) - 97) + (+parts[3][1] - 1) * 8;
-    return { b: b, turn: parts[1] === 'b' ? B : W, cr: cr, ep: ep, half: +(parts[4] || 0), full: +(parts[5] || 1), k: k, nwv: 0, ncr: 0, pc: false, gy: [], nid: id };
+    return { b: b, turn: parts[1] === 'b' ? B : W, cr: cr, ep: ep, half: +(parts[4] || 0), full: +(parts[5] || 1), k: k, nwv: 0, ncr: 0, pc: false, gy: [], nid: id, rv: 1 };
   }
 
   // Rebuilds the bookkeeping (king squares, creature counts) from the board itself.
@@ -103,6 +126,7 @@
     s.nwv = nwv; s.ncr = ncr;
     if (s.pc === undefined) s.pc = true; // pawns may promote to Crawlers
     if (!s.gy) s.gy = [];
+    if (s.rv !== 2) s.rv = 1; // kept before games carried their rules: the first rule set
     if (!(s.nid > top)) s.nid = top + 1;
     return s;
   }
@@ -197,7 +221,8 @@
               if (q.c !== them) continue;
               if (isStone(q)) { if (!capsOnly) out.push(mv(f, t, HIT)); }
               // A sleeping Crawler hatches and a Parasite moves in, so neither promotes by capturing.
-              else if (promoRank && !p.h && !isBurster(q)) { for (i = 0; i < promos.length; i++) out.push(mv(f, t, PROMO, q, -1, promos[i])); }
+              // A Burster pawn does, and what it becomes holds no Burster.
+              else if (promoRank && p.h !== 'CR' && p.h !== 'PA' && !isBurster(q)) { for (i = 0; i < promos.length; i++) out.push(mv(f, t, PROMO, q, -1, promos[i])); }
               else out.push(mv(f, t, NORMAL, q));
             } else if (t === s.ep) {
               out.push(mv(f, t, EP, b[t - up]));
@@ -304,6 +329,7 @@
     var b = s.b.slice(), pc = b[m.f], us = pc.c, k = m.k;
     var cr = s.cr, ep = -1, half = s.half + 1, nid = s.nid, nwv = s.nwv, ncr = s.ncr;
     var kw = s.k[0], kb = s.k[1], dead = [], gy = s.gy, raiser = -1;
+    var two = s.rv === 2, turned = null; // turned: what a rules-2 Necromancer has just captured
     function crack(q) { var g = b[q]; b[q] = mk(g.id, g.c, 'GA', null, g.home); half = 0; if (log) log.push({ e: 'crack', sq: q, c: g.c }); }
 
     if (k === HIT) {
@@ -341,18 +367,23 @@
         } else {
           dead.push(victim);
           var h = mover.h;
-          if (h === 'CR' && mover.t === 'P') { mover = mk(mover.id, us, 'CR', null, mover.home); ncr++; }
+          if (h === 'CR' && (mover.t === 'P' || mover.t === 'N')) { mover = mk(mover.id, us, 'CR', null, mover.home); ncr++; } // a pawn under rules 1, a knight under rules 2
           else if (h === 'SP' && mover.t === 'R') mover = mk(mover.id, us, 'SP', null, mover.home);
           else if (h === 'WV' && mover.t === 'N') { mover = mk(mover.id, us, 'WV', null, mover.home); nwv++; }
           else if (h === 'BM' && mover.t === 'Q') mover = mk(mover.id, us, 'BM', null, mover.home);
           else if (h === 'BA' && mover.t === 'B') mover = mk(mover.id, us, 'BA', null, mover.home);
-          else if (h === 'NE' && mover.t === 'Q') raiser = d1; // she wakes only if somebody can rise
+          else if (h === 'NE' && mover.t === 'Q') {
+            if (two) mover = mk(mover.id, us, 'NE', null, mover.home); // rules 2: her first capture wakes her
+            else raiser = d1;                                         // rules 1: she wakes only if somebody can rise
+          }
           if (log) { log.push({ e: 'eat', sq: d1 }); if (mover !== pc) log.push({ e: 'wake', sq: d1, t: mover.t, c: us }); }
           b[d1] = mover;
           if (mover.t === 'BM' && (m.f >> 3) !== (us === W ? 7 : 0)) {
-            b[m.f] = mk(nid++, us, 'P', 'CR');
-            if (log) log.push({ e: 'egg', sq: m.f, c: us });
+            // The Broodmother leaves a pawn behind: a sleeping Crawler under rules 1, a Burster under rules 2.
+            b[m.f] = mk(nid++, us, 'P', two ? 'BU' : 'CR');
+            if (log) log.push({ e: 'egg', sq: m.f, c: us, h: two ? 'BU' : 'CR' });
           }
+          else if (two && mover.t === 'NE') turned = victim; // it rises for her below, once the dead have settled
         }
       } else {
         b[d1] = mover;
@@ -402,6 +433,7 @@
       else if (gone.t === 'CR') ncr--;
       if (gone.t === 'B' && gone.h === 'WR' && b[gone.home] === null) {
         b[gone.home] = mk(gone.id, gone.c, 'WR', null, gone.home);
+        if (gone === turned) turned = null; // it got away: there is nothing for a Necromancer to raise
         if (log) log.push({ e: 'rise', sq: gone.home, c: gone.c });
       } else if (gone.home >= 0 && gy.indexOf(gone.home) < 0) {
         if (gy === s.gy) gy = gy.slice();
@@ -425,9 +457,18 @@
         if (log) { log.push({ e: 'wake', sq: raiser, t: 'NE', c: us }); log.push({ e: 'raise', sq: hs, c: us }); }
       }
     }
+    // Rules 2: what a Necromancer captured rises on her side, as a plain piece, on the square she left.
+    // A pawn does not rise on the far back row, where a pawn cannot stand.
+    if (turned) {
+      var tt = PLAIN[turned.t];
+      if (tt && b[m.f] === null && !(tt === 'P' && (m.f >> 3) === (us === W ? 7 : 0))) {
+        b[m.f] = mk(nid++, us, tt, null);
+        if (log) log.push({ e: 'thrall', sq: m.f, t: tt, c: us });
+      }
+    }
     if (k !== HIT) cr &= CRM[m.f]; // a piece that only struck stone has not moved
     cr &= CRM[m.t];
-    return { b: b, turn: 1 - us, cr: cr, ep: ep, half: half, full: s.full + us, k: [kw, kb], nwv: nwv, ncr: ncr, pc: s.pc, gy: gy, nid: nid };
+    return { b: b, turn: 1 - us, cr: cr, ep: ep, half: half, full: s.full + us, k: [kw, kb], nwv: nwv, ncr: ncr, pc: s.pc, gy: gy, nid: nid, rv: two ? 2 : 1 };
   }
 
   function legalMoves(s, capsOnly) {
@@ -475,6 +516,15 @@
   // ---------- computer opponent ----------
   var VAL = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 0, CR: 950, WR: 480, SP: 560, WV: 500, BM: 1040, GA: 500, BA: 470, NE: 900 };
   var HV = { CR: 220, PA: 150, WR: 160, BA: 110, SP: 40, GA: 180, WV: 80, BU: 110, BM: 120, NE: 140 };
+  // Rules 2: a Burster adds less to a pawn than to a knight, the Broodmother's brood is weaker, and the
+  // Necromancer, asleep or awake, is worth more than a queen.
+  var VAL2 = {}, HV2 = {};
+  (function () {
+    var key;
+    for (key in VAL) VAL2[key] = VAL[key];
+    for (key in HV) HV2[key] = HV[key];
+    VAL2.BM = 980; VAL2.NE = 1050; HV2.BU = 50; HV2.BM = 80; HV2.NE = 150;
+  })();
   var PST = {}, KEND;
   (function () {
     function tbl(fn) { var a = []; for (var q = 0; q < 64; q++) a.push(Math.round(fn(q & 7, q >> 3))); return a; }
@@ -496,15 +546,16 @@
   // Score from the point of view of the side to move.
   function evaluate(s) {
     var b = s.b, web = s.nwv > 0, sc = 0, mw = 0, mb = 0, q, p, v;
+    var val = s.rv === 2 ? VAL2 : VAL, hv = s.rv === 2 ? HV2 : HV;
     for (q = 0; q < 64; q++) {
       p = b[q];
       if (!p) continue;
       if (p.t === 'K') { if (p.h === 'LI') sc += p.c === W ? 260 : -260; continue; } // a spare life
-      v = VAL[p.t] + (p.h ? HV[p.h] : 0);
+      v = val[p.t] + (p.h ? hv[p.h] : 0);
       if (p.c === W) mw += v; else mb += v;
       v += PST[p.t][p.c === W ? q : q ^ 56];
       if (p.h === 'WR' && p.home !== q && b[p.home] !== null) v -= 80;
-      if (web && frozen(s, q)) v -= (VAL[p.t] >> 2) + 10;
+      if (web && frozen(s, q)) v -= (val[p.t] >> 2) + 10;
       sc += p.c === W ? v : -v;
     }
     sc += (mb > 1500 ? PST.K : KEND)[s.k[0]] - (mw > 1500 ? PST.K : KEND)[s.k[1] ^ 56];
@@ -610,7 +661,7 @@
 
   var Engine = {
     W: W, B: B, NORMAL: NORMAL, DOUBLE: DOUBLE, EP: EP, CASTLE_K: CASTLE_K, CASTLE_Q: CASTLE_Q, PROMO: PROMO, SHOOT: SHOOT, SPRINT: SPRINT, HIT: HIT, LICH: LICH,
-    HOST_OF: HOST_OF, LEVELS: LEVELS, KN: KN, KG: KG,
+    RULES: RULES, hostOf: hostOf, rehost: rehost, HOST_OF: HOST_OF, LEVELS: LEVELS, KN: KN, KG: KG,
     mk: mk, start: start, fromFEN: fromFEN, fix: fix, frozen: frozen, attacked: attacked, inCheck: inCheck,
     genMoves: genMoves, make: make, legalMoves: legalMoves, perft: perft, key: key, bare: bare,
     evaluate: evaluate, think: think, isBurster: isBurster, isStone: isStone
